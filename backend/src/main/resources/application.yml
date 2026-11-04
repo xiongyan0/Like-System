@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: like-system-backend
+  datasource:
+    url: jdbc:mysql://localhost:3306/like_system?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+server:
+  port: 8080
