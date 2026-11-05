@@ -16,3 +16,6 @@ mybatis-plus:
 
 server:
   port: 8080
+  # 统一增加 /api 上下文路径，因此接口文档地址为 http://localhost:8080/api/doc.html。
+  servlet:
+    context-path: /api
