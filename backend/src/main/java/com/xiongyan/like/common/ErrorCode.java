@@ -1,0 +1,26 @@
+package com.xiongyan.like.common;
+
+/**
+ * 统一管理业务错误码，避免在 Controller 中直接使用数字和错误文案。
+ */
+public enum ErrorCode {
+
+    USER_NOT_FOUND(400, "用户不存在"),
+    UNAUTHORIZED(401, "未登录、登录已失效或当前用户不存在");
+
+    private final int code;
+    private final String message;
+
+    ErrorCode(int code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+    public int getCode() {
+        return code;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}

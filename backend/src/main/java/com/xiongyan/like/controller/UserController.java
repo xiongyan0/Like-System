@@ -1,11 +1,13 @@
 package com.xiongyan.like.controller;
 
 import com.xiongyan.like.common.AuthTokenManager;
+import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.Result;
+import com.xiongyan.like.dto.LoginRequest;
+import com.xiongyan.like.dto.LoginResponse;
 import com.xiongyan.like.entity.User;
 import com.xiongyan.like.service.UserService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,10 +37,14 @@ public class UserController {
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         User user = userService.getById(request.userId());
         if (user == null) {
-            return Result.error(400, "用户不存在");
+            return Result.error(ErrorCode.USER_NOT_FOUND);
         }
 
-        String token = authTokenManager.createToken(user.getId());
+        // 优先复用已有 Token，避免同一用户每次登录都产生新的 Token。
+        String token = authTokenManager.getToken(user.getId());
+        if (token == null) {
+            token = authTokenManager.createToken(user.getId());
+        }
         return Result.success(new LoginResponse(token, user));
     }
 
@@ -52,20 +58,8 @@ public class UserController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         User user = userService.getLoginUser(authorization);
         if (user == null) {
-            return Result.error(401, "未登录、登录已失效或当前用户不存在");
+            return Result.error(ErrorCode.UNAUTHORIZED);
         }
         return Result.success(user);
-    }
-
-    /**
-     * 登录请求参数。当前用户表没有密码字段，因此基础版本使用用户 ID 登录。
-     */
-    public record LoginRequest(@NotNull(message = "用户 ID 不能为空") Long userId) {
-    }
-
-    /**
-     * 登录成功后的响应数据。
-     */
-    public record LoginResponse(String token, User user) {
     }
 }
