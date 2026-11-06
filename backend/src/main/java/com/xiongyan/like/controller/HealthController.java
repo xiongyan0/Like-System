@@ -1,6 +1,6 @@
 package com.xiongyan.like.controller;
 
-import com.xiongyan.like.common.Result;
+import com.xiongyan.like.common.BaseResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class HealthController {
 
     @GetMapping
-    public Result<String> health() {
-        return Result.success("like-system-backend is running");
+    public BaseResponse<String> health() {
+        return BaseResponse.success("like-system-backend is running");
     }
 }
