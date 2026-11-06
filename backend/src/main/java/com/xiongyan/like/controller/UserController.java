@@ -3,6 +3,7 @@ package com.xiongyan.like.controller;
 import com.xiongyan.like.common.AuthTokenManager;
 import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
+import com.xiongyan.like.common.ResultUtils;
 import com.xiongyan.like.model.dto.LoginRequest;
 import com.xiongyan.like.model.dto.LoginResponse;
 import com.xiongyan.like.model.entity.User;
@@ -37,7 +38,7 @@ public class UserController {
     public BaseResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         User user = userService.getById(request.userId());
         if (user == null) {
-            return BaseResponse.error(ErrorCode.USER_NOT_FOUND);
+            return ResultUtils.error(ErrorCode.USER_NOT_FOUND);
         }
 
         // 优先复用已有 Token，避免同一用户每次登录都产生新的 Token。
@@ -45,7 +46,7 @@ public class UserController {
         if (token == null) {
             token = authTokenManager.createToken(user.getId());
         }
-        return BaseResponse.success(new LoginResponse(token, user));
+        return ResultUtils.success(new LoginResponse(token, user));
     }
 
     /**
@@ -54,12 +55,12 @@ public class UserController {
      * <p>客户端需要在请求头中传递 Authorization: Bearer &lt;token&gt;。</p>
      */
     @GetMapping("/me")
-    public BaseResponse<User> getCurrentUser(
+    public BaseResponse<User> getLoginUser(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         User user = userService.getLoginUser(authorization);
         if (user == null) {
-            return BaseResponse.error(ErrorCode.UNAUTHORIZED);
+            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
         }
-        return BaseResponse.success(user);
+        return ResultUtils.success(user);
     }
 }
