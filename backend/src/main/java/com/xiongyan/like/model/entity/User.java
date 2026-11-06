@@ -1,4 +1,4 @@
-package com.xiongyan.like.entity;
+package com.xiongyan.like.model.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -7,14 +7,14 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-@TableName("thumb")
+@TableName("user")
 @Data
-public class Thumb {
+public class User {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    private Long userId;
-    private Long blogId;
+    private String nickname;
     private LocalDateTime createTime;
+    private LocalDateTime updateTime;
 
 }

@@ -1,6 +1,6 @@
-package com.xiongyan.like.dto;
+package com.xiongyan.like.model.dto;
 
-import com.xiongyan.like.entity.User;
+import com.xiongyan.like.model.entity.User;
 
 /**
  * 用户登录成功后的响应数据。

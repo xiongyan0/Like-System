@@ -1,4 +1,4 @@
-package com.xiongyan.like.dto;
+package com.xiongyan.like.model.dto;
 
 import jakarta.validation.constraints.NotNull;
 
