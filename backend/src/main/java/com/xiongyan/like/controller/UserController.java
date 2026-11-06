@@ -50,27 +50,11 @@ public class UserController {
     @GetMapping("/me")
     public Result<User> getCurrentUser(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        String token = extractToken(authorization);
-        Long userId = authTokenManager.getUserId(token);
-        if (userId == null) {
-            return Result.error(401, "未登录或登录已失效");
-        }
-
-        User user = userService.getById(userId);
+        User user = userService.getLoginUser(authorization);
         if (user == null) {
-            return Result.error(401, "当前用户不存在");
+            return Result.error(401, "未登录、登录已失效或当前用户不存在");
         }
         return Result.success(user);
-    }
-
-    /**
-     * 从标准 Bearer 请求头中提取 Token。
-     */
-    private String extractToken(String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return null;
-        }
-        return authorization.substring("Bearer ".length()).trim();
     }
 
     /**
