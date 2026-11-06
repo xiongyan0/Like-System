@@ -54,7 +54,7 @@ public class UserController {
      *
      * <p>客户端需要在请求头中传递 Authorization: Bearer &lt;token&gt;。</p>
      */
-    @GetMapping("/me")
+    @GetMapping("get/login")
     public BaseResponse<User> getLoginUser(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         User user = userService.getLoginUser(authorization);
