@@ -6,6 +6,8 @@ package com.xiongyan.like.common;
 public enum ErrorCode {
 
     USER_NOT_FOUND(400, "用户不存在"),
+    BLOG_NOT_FOUND(404, "博客不存在"),
+    BLOG_NO_PERMISSION(403, "无权操作该博客"),
     UNAUTHORIZED(401, "未登录、登录已失效或当前用户不存在");
 
     private final int code;
