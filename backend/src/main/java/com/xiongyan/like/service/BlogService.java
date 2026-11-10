@@ -2,6 +2,8 @@ package com.xiongyan.like.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xiongyan.like.model.dto.BlogPageRequest;
+import com.xiongyan.like.model.dto.BlogPageResponse;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
 
@@ -13,5 +15,5 @@ public interface BlogService extends IService<Blog> {
 
     boolean deleteBlog(Long blogId, Long userId);
 
-    Page<Blog> pageBlogs(long current);
+    BlogPageResponse pageBlogs(BlogPageRequest request);
 }

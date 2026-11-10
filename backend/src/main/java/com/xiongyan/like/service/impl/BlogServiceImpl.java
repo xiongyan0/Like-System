@@ -2,6 +2,8 @@ package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xiongyan.like.model.dto.BlogPageRequest;
+import com.xiongyan.like.model.dto.BlogPageResponse;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.mapper.BlogMapper;
@@ -69,8 +71,15 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 分页查询博客，分页参数由 MyBatis-Plus 分页插件处理。
      */
     @Override
-    public Page<Blog> pageBlogs(long current) {
+    public BlogPageResponse pageBlogs(BlogPageRequest request) {
         // 统一设置每页 10 条，前端只需要传入页码即可。
-        return page(new Page<>(current, 10));
+        Page<Blog> page = page(new Page<>(request.getCurrent(), 10));
+        return new BlogPageResponse(
+                page.getRecords(),
+                page.getCurrent(),
+                page.getSize(),
+                page.getTotal(),
+                page.getPages()
+        );
     }
 }

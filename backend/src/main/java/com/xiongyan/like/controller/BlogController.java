@@ -1,16 +1,16 @@
 package com.xiongyan.like.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
 import com.xiongyan.like.model.dto.BlogRequest;
+import com.xiongyan.like.model.dto.BlogPageRequest;
+import com.xiongyan.like.model.dto.BlogPageResponse;
 import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.UserService;
-import jakarta.validation.constraints.Min;
-import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,13 +19,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 博客增删改查接口。
  */
-@Validated
 @RestController
 @RequestMapping("/blog")
 public class BlogController {
@@ -90,7 +88,7 @@ public class BlogController {
     /**
      * 根据 ID 查询博客详情。
      */
-    @GetMapping("/{blogId}")
+    @DeleteMapping("/{blogId}")
     public BaseResponse<Blog> getBlogById(@PathVariable Long blogId) {
         Blog blog = blogService.getById(blogId);
         return blog == null
@@ -102,8 +100,8 @@ public class BlogController {
      * 分页查询博客。
      */
     @GetMapping("/page")
-    public BaseResponse<Page<Blog>> pageBlogs(
-            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于 0") long current) {
-        return ResultUtils.success(blogService.pageBlogs(current));
+    public BaseResponse<BlogPageResponse> pageBlogs(
+            @Valid BlogPageRequest request) {
+        return ResultUtils.success(blogService.pageBlogs(request));
     }
 }
