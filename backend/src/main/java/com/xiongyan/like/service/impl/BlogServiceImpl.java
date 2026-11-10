@@ -55,7 +55,8 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 分页查询博客，分页参数由 MyBatis-Plus 分页插件处理。
      */
     @Override
-    public Page<Blog> pageBlogs(long current, long size) {
-        return page(new Page<>(current, size));
+    public Page<Blog> pageBlogs(long current) {
+        // 统一设置每页 10 条，前端只需要传入页码即可。
+        return page(new Page<>(current, 10));
     }
 }

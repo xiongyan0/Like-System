@@ -13,5 +13,5 @@ public interface BlogService extends IService<Blog> {
 
     boolean deleteBlog(Long blogId, Long userId);
 
-    Page<Blog> pageBlogs(long current, long size);
+    Page<Blog> pageBlogs(long current);
 }

@@ -43,7 +43,7 @@ public class BlogController {
      * 新增博客，发布者从登录 Token 中获取，不信任前端传入的 userId。
      */
     @PostMapping
-    public BaseResponse<Blog> create(@Valid @RequestBody BlogRequest request,
+    public BaseResponse<Blog> createBlog(@Valid @RequestBody BlogRequest request,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
         User user = userService.getLoginUser(authorization);
@@ -57,7 +57,7 @@ public class BlogController {
      * 根据 ID 查询博客详情。
      */
     @GetMapping("/{id}")
-    public BaseResponse<Blog> getById(@PathVariable Long id) {
+    public BaseResponse<Blog> getBlogById(@PathVariable Long id) {
         Blog blog = blogService.getById(id);
         return blog == null
                 ? ResultUtils.error(ErrorCode.BLOG_NOT_FOUND)
@@ -68,17 +68,16 @@ public class BlogController {
      * 分页查询博客。
      */
     @GetMapping("/page")
-    public BaseResponse<Page<Blog>> page(
-            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于 0") long current,
-            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页数量必须大于 0") long size) {
-        return ResultUtils.success(blogService.pageBlogs(current, size));
+    public BaseResponse<Page<Blog>> pageBlogs(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于 0") long current) {
+        return ResultUtils.success(blogService.pageBlogs(current));
     }
 
     /**
-     * 修改博客，只有发布者本人可以修改。
+     * 修改博客，只有发布者本人可以修改。x
      */
     @PutMapping("/{id}")
-    public BaseResponse<Blog> update(@PathVariable Long id,
+    public BaseResponse<Blog> updateBlog(@PathVariable Long id,
                                      @Valid @RequestBody BlogRequest request,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
@@ -96,7 +95,7 @@ public class BlogController {
      * 删除博客，只有发布者本人可以删除。
      */
     @DeleteMapping("/{id}")
-    public BaseResponse<Void> delete(@PathVariable Long id,
+    public BaseResponse<Void> deleteBlog(@PathVariable Long id,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
         User user = userService.getLoginUser(authorization);
