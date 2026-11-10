@@ -9,7 +9,6 @@ import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.UserService;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -43,7 +42,7 @@ public class BlogController {
      * 新增博客，发布者从登录 Token 中获取，不信任前端传入的 userId。
      */
     @PostMapping
-    public BaseResponse<Blog> createBlog(@Valid @RequestBody BlogRequest request,
+    public BaseResponse<Blog> createBlog(BlogRequest request,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
         User user = userService.getLoginUser(authorization);
@@ -76,11 +75,11 @@ public class BlogController {
     /**
      * 修改博客，只有发布者本人可以修改。x
      */
-    @PutMapping("/{id}")
-    public BaseResponse<Blog> updateBlog(@PathVariable Long id,
-                                     @Valid @RequestBody BlogRequest request,
-                                     @RequestHeader(value = "Authorization", required = false)
-                                     String authorization) {
+    @PutMapping("/update")
+    public BaseResponse<Blog> updateBlog(Long id,
+                                         BlogRequest request,
+                                         @RequestHeader(value = "Authorization", required = false)
+                                         String authorization) {
         User user = userService.getLoginUser(authorization);
         if (user == null) {
             return ResultUtils.error(ErrorCode.UNAUTHORIZED);

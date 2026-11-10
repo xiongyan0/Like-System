@@ -4,14 +4,11 @@ import com.xiongyan.like.common.AuthTokenManager;
 import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
-import com.xiongyan.like.model.dto.LoginRequest;
-import com.xiongyan.like.model.dto.LoginResponse;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.UserService;
-import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,8 +32,8 @@ public class UserController {
      * 使用已有用户 ID 登录，并返回后续请求使用的 Token。
      */
     @PostMapping("/login")
-    public BaseResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        User user = userService.getById(request.userId());
+    public BaseResponse<User> login(Long userId, HttpServletResponse response) {
+        User user = userService.getById(userId);
         if (user == null) {
             return ResultUtils.error(ErrorCode.USER_NOT_FOUND);
         }
@@ -46,7 +43,9 @@ public class UserController {
         if (token == null) {
             token = authTokenManager.createToken(user.getId());
         }
-        return ResultUtils.success(new LoginResponse(token, user));
+        // 响应体返回用户信息，Token 放入响应头，前端仍然可以继续使用 Token 认证。
+        response.setHeader("Authorization", "Bearer " + token);
+        return ResultUtils.success(user);
     }
 
     /**

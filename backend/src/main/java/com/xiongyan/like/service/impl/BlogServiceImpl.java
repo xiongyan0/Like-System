@@ -16,10 +16,11 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public Blog createBlog(BlogRequest request, Long userId) {
+        validateRequest(request);
         Blog blog = new Blog();
         blog.setUserId(userId);
-        blog.setTitle(request.title());
-        blog.setContent(request.content());
+        blog.setTitle(request.getTitle());
+        blog.setContent(request.getContent());
         blog.setLikeCount(0L);
         save(blog);
         return blog;
@@ -30,13 +31,26 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public boolean updateBlog(Long blogId, BlogRequest request, Long userId) {
+        validateRequest(request);
         Blog blog = getById(blogId);
         if (blog == null || !userId.equals(blog.getUserId())) {
             return false;
         }
-        blog.setTitle(request.title());
-        blog.setContent(request.content());
+        blog.setTitle(request.getTitle());
+        blog.setContent(request.getContent());
         return updateById(blog);
+    }
+
+    /**
+     * 校验博客标题和内容，避免依赖 Controller 的参数校验注解。
+     */
+    private void validateRequest(BlogRequest request) {
+        if (request == null || request.getTitle() == null || request.getTitle().isBlank()) {
+            throw new IllegalArgumentException("博客标题不能为空");
+        }
+        if (request.getContent() == null || request.getContent().isBlank()) {
+            throw new IllegalArgumentException("博客内容不能为空");
+        }
     }
 
     /**
