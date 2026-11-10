@@ -3,10 +3,10 @@ package com.xiongyan.like.controller;
 import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
-import com.xiongyan.like.model.dto.BlogRequest;
-import com.xiongyan.like.model.dto.BlogPageRequest;
-import com.xiongyan.like.model.dto.BlogPageResponse;
-import com.xiongyan.like.model.entity.Blog;
+import com.xiongyan.like.model.dto.request.BlogRequest;
+import com.xiongyan.like.model.dto.request.BlogPageRequest;
+import com.xiongyan.like.model.dto.response.BlogPageResponse;
+import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.UserService;
@@ -40,7 +40,7 @@ public class BlogController {
      * 新增博客，发布者从登录 Token 中获取，不信任前端传入的 userId。
      */
     @PostMapping
-    public BaseResponse<Blog> createBlog(@RequestBody BlogRequest request,
+    public BaseResponse<BlogVO> createBlog(@RequestBody BlogRequest request,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
         User user = userService.getLoginUser(authorization);
@@ -54,7 +54,7 @@ public class BlogController {
      * 修改博客，只有发布者本人可以修改。x
      */
     @PutMapping("/{blogId}")
-    public BaseResponse<Blog> updateBlog(@PathVariable Long blogId,
+    public BaseResponse<BlogVO> updateBlog(@PathVariable Long blogId,
                                          @RequestBody BlogRequest request,
                                          @RequestHeader(value = "Authorization", required = false)
                                          String authorization) {
@@ -62,10 +62,10 @@ public class BlogController {
         if (user == null) {
             return ResultUtils.error(ErrorCode.UNAUTHORIZED);
         }
-        if (!blogService.updateBlog(blogId, request, user.getId())) {
-            return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
-        }
-        return ResultUtils.success(blogService.getById(blogId));
+        BlogVO blog = blogService.updateBlog(blogId, request, user.getId());
+        return blog == null
+                ? ResultUtils.error(ErrorCode.BLOG_NOT_FOUND)
+                : ResultUtils.success(blog);
     }
 
     /**
@@ -88,9 +88,9 @@ public class BlogController {
     /**
      * 根据 ID 查询博客详情。
      */
-    @DeleteMapping("/{blogId}")
-    public BaseResponse<Blog> getBlogById(@PathVariable Long blogId) {
-        Blog blog = blogService.getById(blogId);
+    @GetMapping("/{blogId}")
+    public BaseResponse<BlogVO> getBlogById(@PathVariable Long blogId) {
+        BlogVO blog = blogService.getBlogVOById(blogId);
         return blog == null
                 ? ResultUtils.error(ErrorCode.BLOG_NOT_FOUND)
                 : ResultUtils.success(blog);

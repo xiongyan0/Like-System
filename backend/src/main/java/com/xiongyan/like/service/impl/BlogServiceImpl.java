@@ -2,10 +2,11 @@ package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xiongyan.like.model.dto.BlogPageRequest;
-import com.xiongyan.like.model.dto.BlogPageResponse;
-import com.xiongyan.like.model.dto.BlogRequest;
+import com.xiongyan.like.model.dto.request.BlogPageRequest;
+import com.xiongyan.like.model.dto.response.BlogPageResponse;
+import com.xiongyan.like.model.dto.request.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
+import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.service.BlogService;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 创建博客，并记录当前登录用户为发布者。
      */
     @Override
-    public Blog createBlog(BlogRequest request, Long userId) {
+    public BlogVO createBlog(BlogRequest request, Long userId) {
         validateRequest(request);
         Blog blog = new Blog();
         blog.setUserId(userId);
@@ -25,22 +26,22 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         blog.setContent(request.getContent());
         blog.setLikeCount(0L);
         save(blog);
-        return blog;
+        return toBlogVO(blog);
     }
 
     /**
      * 修改博客；只有博客发布者可以修改。
      */
     @Override
-    public boolean updateBlog(Long blogId, BlogRequest request, Long userId) {
+    public BlogVO updateBlog(Long blogId, BlogRequest request, Long userId) {
         validateRequest(request);
         Blog blog = getById(blogId);
         if (blog == null || !userId.equals(blog.getUserId())) {
-            return false;
+            return null;
         }
         blog.setTitle(request.getTitle());
         blog.setContent(request.getContent());
-        return updateById(blog);
+        return updateById(blog) ? toBlogVO(blog) : null;
     }
 
     /**
@@ -75,11 +76,33 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         // 统一设置每页 10 条，前端只需要传入页码即可。
         Page<Blog> page = page(new Page<>(request.getCurrent(), 10));
         return new BlogPageResponse(
-                page.getRecords(),
+                page.getRecords().stream().map(this::toBlogVO).toList(),
                 page.getCurrent(),
                 page.getSize(),
                 page.getTotal(),
                 page.getPages()
         );
+    }
+
+    /**
+     * 查询博客详情并转换为只面向前端的展示对象。
+     */
+    @Override
+    public BlogVO getBlogVOById(Long blogId) {
+        Blog blog = getById(blogId);
+        return blog == null ? null : toBlogVO(blog);
+    }
+
+    /**
+     * 将数据库实体转换为博客展示对象，避免直接暴露 userId、updateTime 等字段。
+     */
+    private BlogVO toBlogVO(Blog blog) {
+        BlogVO blogVO = new BlogVO();
+        blogVO.setId(blog.getId());
+        blogVO.setTitle(blog.getTitle());
+        blogVO.setContent(blog.getContent());
+        blogVO.setLikeCount(blog.getLikeCount());
+        blogVO.setCreateTime(blog.getCreateTime());
+        return blogVO;
     }
 }

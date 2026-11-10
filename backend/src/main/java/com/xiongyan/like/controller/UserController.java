@@ -5,6 +5,7 @@ import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
 import com.xiongyan.like.model.entity.User;
+import com.xiongyan.like.model.dto.request.LoginRequest;
 import com.xiongyan.like.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.PostMapping;

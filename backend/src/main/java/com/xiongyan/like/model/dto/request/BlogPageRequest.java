@@ -1,4 +1,4 @@
-package com.xiongyan.like.model.dto;
+package com.xiongyan.like.model.dto.request;
 
 import jakarta.validation.constraints.Min;
 import lombok.Data;
