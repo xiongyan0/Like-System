@@ -2,8 +2,9 @@ package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xiongyan.like.model.dto.request.BlogPageRequest;
-import com.xiongyan.like.model.dto.request.BlogRequest;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.xiongyan.like.model.dto.BlogPageRequest;
+import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.model.vo.BlogPageVO;
@@ -19,7 +20,9 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public BlogVO createBlog(BlogRequest request, Long userId) {
-        validateRequest(request);
+        if (request == null || request.getTitle() == null || request.getTitle().isBlank()) {
+            throw new IllegalArgumentException("博客标题不能为空");
+        }
         Blog blog = new Blog();
         blog.setUserId(userId);
         blog.setTitle(request.getTitle());
@@ -34,7 +37,9 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public BlogVO updateBlog(Long blogId, BlogRequest request, Long userId) {
-        validateRequest(request);
+        if (request == null || request.getTitle() == null || request.getTitle().isBlank()) {
+            throw new IllegalArgumentException("博客标题不能为空");
+        }
         Blog blog = getById(blogId);
         if (blog == null || !userId.equals(blog.getUserId())) {
             return null;
@@ -42,18 +47,6 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         blog.setTitle(request.getTitle());
         blog.setContent(request.getContent());
         return updateById(blog) ? toBlogVO(blog) : null;
-    }
-
-    /**
-     * 校验博客标题和内容，避免依赖 Controller 的参数校验注解。
-     */
-    private void validateRequest(BlogRequest request) {
-        if (request == null || request.getTitle() == null || request.getTitle().isBlank()) {
-            throw new IllegalArgumentException("博客标题不能为空");
-        }
-        if (request.getContent() == null || request.getContent().isBlank()) {
-            throw new IllegalArgumentException("博客内容不能为空");
-        }
     }
 
     /**
@@ -104,5 +97,21 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         blogVO.setLikeCount(blog.getLikeCount());
         blogVO.setCreateTime(blog.getCreateTime());
         return blogVO;
+    }
+
+    @Override
+    public boolean increaseLikeCount(Long blogId) {
+        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
+        wrapper.eq("id", blogId).setSql("like_count = like_count + 1");
+        return update(wrapper);
+    }
+
+    @Override
+    public boolean decreaseLikeCount(Long blogId) {
+        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
+        wrapper.eq("id", blogId)
+                .gt("like_count", 0)
+                .setSql("like_count = like_count - 1");
+        return update(wrapper);
     }
 }

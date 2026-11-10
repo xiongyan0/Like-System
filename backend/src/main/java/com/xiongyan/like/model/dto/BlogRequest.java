@@ -1,4 +1,4 @@
-package com.xiongyan.like.model.dto.request;
+package com.xiongyan.like.model.dto;
 
 import lombok.Data;
 
