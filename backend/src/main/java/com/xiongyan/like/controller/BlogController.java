@@ -42,7 +42,7 @@ public class BlogController {
      * 新增博客，发布者从登录 Token 中获取，不信任前端传入的 userId。
      */
     @PostMapping
-    public BaseResponse<Blog> createBlog(BlogRequest request,
+    public BaseResponse<Blog> createBlog(@RequestBody BlogRequest request,
                                      @RequestHeader(value = "Authorization", required = false)
                                      String authorization) {
         User user = userService.getLoginUser(authorization);
@@ -53,11 +53,46 @@ public class BlogController {
     }
 
     /**
+     * 修改博客，只有发布者本人可以修改。x
+     */
+    @PutMapping("/{blogId}")
+    public BaseResponse<Blog> updateBlog(@PathVariable Long blogId,
+                                         @RequestBody BlogRequest request,
+                                         @RequestHeader(value = "Authorization", required = false)
+                                         String authorization) {
+        User user = userService.getLoginUser(authorization);
+        if (user == null) {
+            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
+        }
+        if (!blogService.updateBlog(blogId, request, user.getId())) {
+            return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
+        }
+        return ResultUtils.success(blogService.getById(blogId));
+    }
+
+    /**
+     * 删除博客，只有发布者本人可以删除。
+     */
+    @DeleteMapping("/{blogId}")
+    public BaseResponse<Void> deleteBlog(@PathVariable Long blogId,
+                                     @RequestHeader(value = "Authorization", required = false)
+                                     String authorization) {
+        User user = userService.getLoginUser(authorization);
+        if (user == null) {
+            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
+        }
+        if (!blogService.deleteBlog(blogId, user.getId())) {
+            return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
+        }
+        return ResultUtils.success();
+    }
+
+    /**
      * 根据 ID 查询博客详情。
      */
-    @GetMapping("/{id}")
-    public BaseResponse<Blog> getBlogById(@PathVariable Long id) {
-        Blog blog = blogService.getById(id);
+    @GetMapping("/{blogId}")
+    public BaseResponse<Blog> getBlogById(@PathVariable Long blogId) {
+        Blog blog = blogService.getById(blogId);
         return blog == null
                 ? ResultUtils.error(ErrorCode.BLOG_NOT_FOUND)
                 : ResultUtils.success(blog);
@@ -70,40 +105,5 @@ public class BlogController {
     public BaseResponse<Page<Blog>> pageBlogs(
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于 0") long current) {
         return ResultUtils.success(blogService.pageBlogs(current));
-    }
-
-    /**
-     * 修改博客，只有发布者本人可以修改。x
-     */
-    @PutMapping("/update")
-    public BaseResponse<Blog> updateBlog(Long id,
-                                         BlogRequest request,
-                                         @RequestHeader(value = "Authorization", required = false)
-                                         String authorization) {
-        User user = userService.getLoginUser(authorization);
-        if (user == null) {
-            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
-        }
-        if (!blogService.updateBlog(id, request, user.getId())) {
-            return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
-        }
-        return ResultUtils.success(blogService.getById(id));
-    }
-
-    /**
-     * 删除博客，只有发布者本人可以删除。
-     */
-    @DeleteMapping("/{id}")
-    public BaseResponse<Void> deleteBlog(@PathVariable Long id,
-                                     @RequestHeader(value = "Authorization", required = false)
-                                     String authorization) {
-        User user = userService.getLoginUser(authorization);
-        if (user == null) {
-            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
-        }
-        if (!blogService.deleteBlog(id, user.getId())) {
-            return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
-        }
-        return ResultUtils.success();
     }
 }
