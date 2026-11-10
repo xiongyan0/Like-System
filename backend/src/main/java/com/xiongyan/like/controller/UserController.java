@@ -5,7 +5,7 @@ import com.xiongyan.like.common.BaseResponse;
 import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
 import com.xiongyan.like.model.entity.User;
-import com.xiongyan.like.model.dto.request.LoginRequest;
+import com.xiongyan.like.model.vo.UserVO;
 import com.xiongyan.like.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +33,7 @@ public class UserController {
      * 使用已有用户 ID 登录，并返回后续请求使用的 Token。
      */
     @PostMapping("/login")
-    public BaseResponse<User> login(Long userId, HttpServletResponse response) {
+    public BaseResponse<UserVO> login(Long userId, HttpServletResponse response) {
         User user = userService.getById(userId);
         if (user == null) {
             return ResultUtils.error(ErrorCode.USER_NOT_FOUND);
@@ -46,7 +46,7 @@ public class UserController {
         }
         // 响应体返回用户信息，Token 放入响应头，前端仍然可以继续使用 Token 认证。
         response.setHeader("Authorization", "Bearer " + token);
-        return ResultUtils.success(user);
+        return ResultUtils.success(toUserVO(user));
     }
 
     /**
@@ -55,12 +55,22 @@ public class UserController {
      * <p>客户端需要在请求头中传递 Authorization: Bearer &lt;token&gt;。</p>
      */
     @GetMapping("get/login")
-    public BaseResponse<User> getLoginUser(
+    public BaseResponse<UserVO> getLoginUser(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         User user = userService.getLoginUser(authorization);
         if (user == null) {
             return ResultUtils.error(ErrorCode.UNAUTHORIZED);
         }
-        return ResultUtils.success(user);
+        return ResultUtils.success(toUserVO(user));
+    }
+
+    /**
+     * 将数据库用户实体转换为接口展示对象。
+     */
+    private UserVO toUserVO(User user) {
+        UserVO userVO = new UserVO();
+        userVO.setId(user.getId());
+        userVO.setNickname(user.getNickname());
+        return userVO;
     }
 }

@@ -1,13 +1,11 @@
-package com.xiongyan.like.model.dto.response;
-
-import com.xiongyan.like.model.vo.BlogVO;
+package com.xiongyan.like.model.vo;
 
 import java.util.List;
 
 /**
  * 博客分页查询响应结果，避免 Controller 直接暴露 MyBatis-Plus 的 Page 对象。
  */
-public record BlogPageResponse(
+public record BlogPageVO(
         List<BlogVO> records,
         long current,
         long size,

@@ -5,8 +5,8 @@ import com.xiongyan.like.common.ErrorCode;
 import com.xiongyan.like.common.ResultUtils;
 import com.xiongyan.like.model.dto.request.BlogRequest;
 import com.xiongyan.like.model.dto.request.BlogPageRequest;
-import com.xiongyan.like.model.dto.response.BlogPageResponse;
 import com.xiongyan.like.model.vo.BlogVO;
+import com.xiongyan.like.model.vo.BlogPageVO;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.UserService;
@@ -100,7 +100,7 @@ public class BlogController {
      * 分页查询博客。
      */
     @GetMapping("/page")
-    public BaseResponse<BlogPageResponse> pageBlogs(
+    public BaseResponse<BlogPageVO> pageBlogs(
             @Valid BlogPageRequest request) {
         return ResultUtils.success(blogService.pageBlogs(request));
     }
