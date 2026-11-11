@@ -46,6 +46,7 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
     @Override
     @Transactional
     public ErrorCode cancelThumb(Long blogId, Long userId) {
+        // 1. 检查 userid 和 blogid
         if (blogService.getById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
@@ -55,7 +56,9 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
             return ErrorCode.BLOG_NOT_THUMBED;
         }
 
+        // 2. thumb表 移除该用户的点赞
         removeById(thumb.getId());
+        // 3. 由 blogService 更新 blog 表的点赞数
         blogService.cancelThumb(blogId);
         return null;
     }

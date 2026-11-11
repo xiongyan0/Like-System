@@ -10,7 +10,6 @@ import com.xiongyan.like.model.vo.BlogPageVO;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.UserService;
-import com.xiongyan.like.service.ThumbService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,12 +30,10 @@ public class BlogController {
 
     private final BlogService blogService;
     private final UserService userService;
-    private final ThumbService thumbService;
 
-    public BlogController(BlogService blogService, UserService userService, ThumbService thumbService) {
+    public BlogController(BlogService blogService, UserService userService) {
         this.blogService = blogService;
         this.userService = userService;
-        this.thumbService = thumbService;
     }
 
     /**
@@ -86,40 +83,6 @@ public class BlogController {
             return ResultUtils.error(ErrorCode.BLOG_NOT_FOUND);
         }
         return ResultUtils.success();
-    }
-
-    /**
-     * 点赞博客。
-     */
-    @PostMapping("/{blogId}/thumb")
-    public BaseResponse<Void> createThumb(@PathVariable Long blogId,
-                                    @RequestHeader(value = "Authorization", required = false)
-                                    String authorization) {
-        User user = userService.getLoginUser(authorization);
-        if (user == null) {
-            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
-        }
-        ErrorCode errorCode = thumbService.createThumb(blogId, user.getId());
-        return errorCode == null
-                ? ResultUtils.success()
-                : ResultUtils.error(errorCode);
-    }
-
-    /**
-     * 取消点赞博客。
-     */
-    @DeleteMapping("/{blogId}/thumb")
-    public BaseResponse<Void> cancelThumb(@PathVariable Long blogId,
-                                          @RequestHeader(value = "Authorization", required = false)
-                                          String authorization) {
-        User user = userService.getLoginUser(authorization);
-        if (user == null) {
-            return ResultUtils.error(ErrorCode.UNAUTHORIZED);
-        }
-        ErrorCode errorCode = thumbService.cancelThumb(blogId, user.getId());
-        return errorCode == null
-                ? ResultUtils.success()
-                : ResultUtils.error(errorCode);
     }
 
     /**
