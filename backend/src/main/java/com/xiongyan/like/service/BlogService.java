@@ -15,8 +15,8 @@ public interface BlogService extends IService<Blog> {
 
     boolean deleteBlog(Long blogId, Long userId);
 
-    BlogPageVO pageBlogs(BlogPageRequest request);
+    BlogPageVO pageBlogs(BlogPageRequest request, Long userId);
 
-    BlogVO getBlogVOById(Long blogId);
+    BlogVO getBlogVOById(Long blogId, Long userId);
 
 }

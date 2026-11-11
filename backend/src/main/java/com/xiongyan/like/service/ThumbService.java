@@ -9,4 +9,6 @@ public interface ThumbService extends IService<Thumb> {
     ErrorCode createThumb(Long blogId, Long userId);
 
     ErrorCode cancelThumb(Long blogId, Long userId);
+
+    boolean hasThumb(Long blogId, Long userId);
 }

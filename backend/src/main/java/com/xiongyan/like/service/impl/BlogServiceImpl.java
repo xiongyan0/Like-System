@@ -9,10 +9,17 @@ import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.model.vo.BlogPageVO;
 import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.service.BlogService;
+import com.xiongyan.like.service.ThumbService;
 import org.springframework.stereotype.Service;
 
 @Service
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
+
+    private final ThumbService thumbService;
+
+    public BlogServiceImpl(ThumbService thumbService) {
+        this.thumbService = thumbService;
+    }
 
     /**
      * 创建博客，并记录当前登录用户为发布者。
@@ -64,11 +71,11 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 分页查询博客，分页参数由 MyBatis-Plus 分页插件处理。
      */
     @Override
-    public BlogPageVO pageBlogs(BlogPageRequest request) {
+    public BlogPageVO pageBlogs(BlogPageRequest request, Long userId) {
         // 统一设置每页 10 条，前端只需要传入页码即可。
         Page<Blog> page = page(new Page<>(request.getCurrent(), 10));
         return new BlogPageVO(
-                page.getRecords().stream().map(this::toBlogVO).toList(),
+                page.getRecords().stream().map(blog -> toBlogVO(blog, userId)).toList(),
                 page.getCurrent(),
                 page.getSize(),
                 page.getTotal(),
@@ -80,20 +87,28 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 查询博客详情并转换为只面向前端的展示对象。
      */
     @Override
-    public BlogVO getBlogVOById(Long blogId) {
+    public BlogVO getBlogVOById(Long blogId, Long userId) {
         Blog blog = getById(blogId);
-        return blog == null ? null : toBlogVO(blog);
+        return blog == null ? null : toBlogVO(blog, userId);
     }
 
     /**
      * 将数据库实体转换为博客展示对象，避免直接暴露 userId、updateTime 等字段。
      */
     private BlogVO toBlogVO(Blog blog) {
+        return toBlogVO(blog, null);
+    }
+
+    /**
+     * 将博客实体转换为展示对象，并补充当前用户的点赞状态。
+     */
+    private BlogVO toBlogVO(Blog blog, Long userId) {
         BlogVO blogVO = new BlogVO();
         blogVO.setId(blog.getId());
         blogVO.setTitle(blog.getTitle());
         blogVO.setContent(blog.getContent());
         blogVO.setLikeCount(blog.getLikeCount());
+        blogVO.setHasThumb(thumbService.hasThumb(blog.getId(), userId));
         blogVO.setCreateTime(blog.getCreateTime());
         return blogVO;
     }

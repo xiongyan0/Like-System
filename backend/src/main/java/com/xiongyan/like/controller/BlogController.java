@@ -89,8 +89,12 @@ public class BlogController {
      * 根据 ID 查询博客详情。
      */
     @GetMapping("/{blogId}")
-    public BaseResponse<BlogVO> getBlogById(@PathVariable Long blogId) {
-        BlogVO blog = blogService.getBlogVOById(blogId);
+    public BaseResponse<BlogVO> getBlogById(
+            @PathVariable Long blogId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        User user = userService.getLoginUser(authorization);
+        Long userId = user == null ? null : user.getId();
+        BlogVO blog = blogService.getBlogVOById(blogId, userId);
         return blog == null
                 ? ResultUtils.error(ErrorCode.BLOG_NOT_FOUND)
                 : ResultUtils.success(blog);
@@ -101,7 +105,10 @@ public class BlogController {
      */
     @GetMapping("/page")
     public BaseResponse<BlogPageVO> pageBlogs(
-            @Valid BlogPageRequest request) {
-        return ResultUtils.success(blogService.pageBlogs(request));
+            @Valid BlogPageRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        User user = userService.getLoginUser(authorization);
+        Long userId = user == null ? null : user.getId();
+        return ResultUtils.success(blogService.pageBlogs(request, userId));
     }
 }

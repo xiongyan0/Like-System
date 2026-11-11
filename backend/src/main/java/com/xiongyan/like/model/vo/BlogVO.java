@@ -14,5 +14,7 @@ public class BlogVO {
     private String title;
     private String content;
     private Long likeCount;
+    /** 当前用户是否已经点赞。未登录时返回 false。 */
+    private Boolean hasThumb;
     private LocalDateTime createTime;
 }
