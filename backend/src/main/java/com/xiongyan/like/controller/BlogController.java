@@ -92,14 +92,14 @@ public class BlogController {
      * 点赞博客。
      */
     @PostMapping("/{blogId}/thumb")
-    public BaseResponse<Void> thumb(@PathVariable Long blogId,
+    public BaseResponse<Void> createThumb(@PathVariable Long blogId,
                                     @RequestHeader(value = "Authorization", required = false)
                                     String authorization) {
         User user = userService.getLoginUser(authorization);
         if (user == null) {
             return ResultUtils.error(ErrorCode.UNAUTHORIZED);
         }
-        ErrorCode errorCode = thumbService.thumb(blogId, user.getId());
+        ErrorCode errorCode = thumbService.createThumb(blogId, user.getId());
         return errorCode == null
                 ? ResultUtils.success()
                 : ResultUtils.error(errorCode);

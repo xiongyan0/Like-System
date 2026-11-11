@@ -6,7 +6,7 @@ import com.xiongyan.like.model.entity.Thumb;
 
 public interface ThumbService extends IService<Thumb> {
 
-    ErrorCode thumb(Long blogId, Long userId);
+    ErrorCode createThumb(Long blogId, Long userId);
 
     ErrorCode cancelThumb(Long blogId, Long userId);
 }
