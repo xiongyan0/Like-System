@@ -99,15 +99,21 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         return blogVO;
     }
 
+    /**
+     * 增加博客点赞数。
+     */
     @Override
-    public boolean increaseLikeCount(Long blogId) {
+    public boolean createThumb(Long blogId) {
         UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
         wrapper.eq("id", blogId).setSql("like_count = like_count + 1");
         return update(wrapper);
     }
 
+    /**
+     * 减少博客点赞数。
+     */
     @Override
-    public boolean decreaseLikeCount(Long blogId) {
+    public boolean cancelThumb(Long blogId) {
         UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
         wrapper.eq("id", blogId)
                 .gt("like_count", 0)

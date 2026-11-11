@@ -22,10 +22,10 @@ public interface BlogService extends IService<Blog> {
     /**
      * 增加博客点赞数。
      */
-    boolean increaseLikeCount(Long blogId);
+    boolean createThumb(Long blogId);
 
     /**
      * 减少博客点赞数。
      */
-    boolean decreaseLikeCount(Long blogId);
+    boolean cancelThumb(Long blogId);
 }

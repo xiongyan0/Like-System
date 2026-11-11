@@ -23,7 +23,7 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
      */
     @Override
     @Transactional
-    public ErrorCode thumb(Long blogId, Long userId) {
+    public ErrorCode createThumb(Long blogId, Long userId) {
         if (blogService.getById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
@@ -36,7 +36,7 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         thumb.setBlogId(blogId);
         thumb.setUserId(userId);
         save(thumb);
-        blogService.increaseLikeCount(blogId);
+        blogService.createThumb(blogId);
         return null;
     }
 
@@ -56,7 +56,7 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         }
 
         removeById(thumb.getId());
-        blogService.decreaseLikeCount(blogId);
+        blogService.cancelThumb(blogId);
         return null;
     }
 }
