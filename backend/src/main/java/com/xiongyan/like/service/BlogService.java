@@ -19,13 +19,4 @@ public interface BlogService extends IService<Blog> {
 
     BlogVO getBlogVOById(Long blogId);
 
-    /**
-     * 增加博客点赞数。
-     */
-    boolean createThumb(Long blogId);
-
-    /**
-     * 减少博客点赞数。
-     */
-    boolean cancelThumb(Long blogId);
 }

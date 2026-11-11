@@ -2,7 +2,6 @@ package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xiongyan.like.model.dto.BlogPageRequest;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
@@ -99,25 +98,4 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         return blogVO;
     }
 
-    /**
-     * 增加博客点赞数。
-     */
-    @Override
-    public boolean createThumb(Long blogId) {
-        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
-        wrapper.eq("id", blogId).setSql("like_count = like_count + 1");
-        return update(wrapper);
-    }
-
-    /**
-     * 减少博客点赞数。
-     */
-    @Override
-    public boolean cancelThumb(Long blogId) {
-        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
-        wrapper.eq("id", blogId)
-                .gt("like_count", 0)
-                .setSql("like_count = like_count - 1");
-        return update(wrapper);
-    }
 }
