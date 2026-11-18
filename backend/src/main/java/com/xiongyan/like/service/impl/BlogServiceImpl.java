@@ -12,6 +12,9 @@ import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.ThumbService;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+import java.util.Map;
+
 @Service
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
 
@@ -74,8 +77,11 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     public BlogPageVO pageBlogs(BlogPageRequest request, Long userId) {
         // 统一设置每页 10 条，前端只需要传入页码即可。
         Page<Blog> page = page(new Page<>(request.getCurrent(), 10));
+        // 收集当前页 ID，批量查询点赞状态，避免逐篇查询造成 N+1 次访问。
+        List<Long> blogIds = page.getRecords().stream().map(Blog::getId).toList();
+        Map<Long, Boolean> thumbStatus = thumbService.batchHasThumb(blogIds, userId);
         return new BlogPageVO(
-                page.getRecords().stream().map(blog -> toBlogVO(blog, userId)).toList(),
+                page.getRecords().stream().map(blog -> toBlogVO(blog, thumbStatus.getOrDefault(blog.getId(), false))).toList(),
                 page.getCurrent(),
                 page.getSize(),
                 page.getTotal(),
@@ -103,12 +109,17 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * 将博客实体转换为展示对象，并补充当前用户的点赞状态。
      */
     private BlogVO toBlogVO(Blog blog, Long userId) {
+        return toBlogVO(blog, thumbService.hasThumb(blog.getId(), userId));
+    }
+
+    /** 使用已批量查出的点赞状态组装展示对象，不再重复查询缓存。 */
+    private BlogVO toBlogVO(Blog blog, boolean hasThumb) {
         BlogVO blogVO = new BlogVO();
         blogVO.setId(blog.getId());
         blogVO.setTitle(blog.getTitle());
         blogVO.setContent(blog.getContent());
         blogVO.setLikeCount(blog.getLikeCount());
-        blogVO.setHasThumb(thumbService.hasThumb(blog.getId(), userId));
+        blogVO.setHasThumb(hasThumb);
         blogVO.setCreateTime(blog.getCreateTime());
         return blogVO;
     }
