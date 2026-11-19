@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiongyan.like.common.ErrorCode;
+import com.xiongyan.like.common.ThumbRedisKeys;
 import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.entity.Thumb;
@@ -33,7 +34,7 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
 
     /** 按用户组织点赞缓存，同一用户的博客 ID 都作为该 Hash 的 field。 */
     private String redisKey(Long userId) {
-        return "thumb:user:" + userId;
+        return ThumbRedisKeys.userThumb(userId);
     }
 
     /**
