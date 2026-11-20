@@ -17,12 +17,12 @@ public final class ThumbRedisKeys {
     }
 
     /** 用户点赞状态 Hash：field 为 blogId。 */
-    public static String userThumb(long userId) {
+    public static String userThumbKey(long userId) {
         return "thumb:user:" + userId;
     }
 
     /** 待同步操作 Hash：每个时间片一个 key，包含日期，避免跨日重名。 */
-    public static String pendingOperations(Instant time, long intervalSeconds) {
+    public static String tempThumbKey(Instant time, long intervalSeconds) {
         if (intervalSeconds <= 0) {
             throw new IllegalArgumentException("时间片长度必须大于 0");
         }
@@ -31,7 +31,7 @@ public final class ThumbRedisKeys {
     }
 
     /** 待同步操作的 field：同一时间片内，一个用户和博客只有一个净变化。 */
-    public static String pendingField(long userId, long blogId) {
+    public static String tempThumbField(long userId, long blogId) {
         return userId + ":" + blogId;
     }
 }

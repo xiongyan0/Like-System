@@ -36,11 +36,6 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         this.intervalSeconds = intervalSeconds;
     }
 
-    /** 按用户组织点赞缓存，同一用户的博客 ID 都作为该 Hash 的 field。 */
-    private String redisKey(Long userId) {
-        return ThumbRedisKeys.userThumb(userId);
-    }
-
     /**
      * 点赞：先校验博客存在，再用 Lua 原子更新 Redis 当前状态和待同步操作。
      */
@@ -50,10 +45,13 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
-        // Lua 内部完成是否已点赞的检查，无需在 Java 中先调用 hasThumb。
+        // Lua 内部完成是否已点赞的检查，并更新 2 个 hash
+        // ThumbLuaScripts.LIKE 指出要执行的脚本,并传入	KEYS[1]，KEYS[2]，ARGV[1]，ARGV[2]
+        String userThumbKey = ThumbRedisKeys.userThumbKey(userId);
+        String tempThumbKey = ThumbRedisKeys.tempThumbKey(Instant.now(), intervalSeconds);
         Long code = redisTemplate.execute(ThumbLuaScripts.LIKE,
-                Arrays.asList(redisKey(userId), pendingKey()),
-                blogId.toString(), ThumbRedisKeys.pendingField(userId, blogId));
+                Arrays.asList(userThumbKey, tempThumbKey),
+                blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId));
         return switch (ThumbLuaResult.fromCode(code)) {
             case SUCCESS -> null;
             case ALREADY_LIKED -> ErrorCode.BLOG_ALREADY_THUMBED;
@@ -66,23 +64,21 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
      */
     @Override
     public ErrorCode cancelThumb(Long blogId, Long userId) {
-        // 保留博客存在性校验；具体是否已点赞由 Lua 脚本原子判断。
+        // 博客存在性校验
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
+        // Lua 内部完成是否已点赞的检查，并更新 2 个 hash
+        String userThumbKey = ThumbRedisKeys.userThumbKey(userId);
+        String tempThumbKey = ThumbRedisKeys.tempThumbKey(Instant.now(), intervalSeconds);
         Long code = redisTemplate.execute(ThumbLuaScripts.UNLIKE,
-                Arrays.asList(redisKey(userId), pendingKey()),
-                blogId.toString(), ThumbRedisKeys.pendingField(userId, blogId));
+                Arrays.asList(userThumbKey, tempThumbKey),
+                blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId));
         return switch (ThumbLuaResult.fromCode(code)) {
             case SUCCESS -> null;
             case NOT_LIKED -> ErrorCode.BLOG_NOT_THUMBED;
             default -> throw new IllegalStateException("取消点赞脚本返回了异常状态: " + code);
         };
-    }
-
-    /** 使用同一时间片配置生成待同步 Hash 的 key。 */
-    private String pendingKey() {
-        return ThumbRedisKeys.pendingOperations(Instant.now(), intervalSeconds);
     }
 
     /**
@@ -94,7 +90,8 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
             return false;
         }
         // Redis 是当前状态来源；取消点赞后不能用尚未同步的 MySQL 旧记录回填。
-        return Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(redisKey(userId), blogId.toString()));
+        return Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(
+                ThumbRedisKeys.userThumbKey(userId), blogId.toString()));
     }
 
     /**
@@ -113,7 +110,8 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         // HMGET 按传入 field 的顺序返回结果，null 表示该博客未在缓存中。
         List<Object> hashKeys = blogIds.stream().map(Object::toString)
                 .map(key -> (Object) key).toList();
-        List<Object> values = redisTemplate.opsForHash().multiGet(redisKey(userId), hashKeys);
+        List<Object> values = redisTemplate.opsForHash().multiGet(
+                ThumbRedisKeys.userThumbKey(userId), hashKeys);
 
         // Redis 中的字段存在即为已点赞；不能根据延迟同步的 MySQL 回填缺失字段。
         for (int i = 0; i < blogIds.size(); i++) {
