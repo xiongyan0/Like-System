@@ -28,3 +28,9 @@ CREATE TABLE IF NOT EXISTS thumb (
     KEY idx_blog_id (blog_id),
     KEY idx_user_id (user_id)
 );
+
+-- 每个临时时间片只允许成功落库一次；与点赞记录、点赞数在同一事务提交。
+CREATE TABLE IF NOT EXISTS thumb_sync_batch (
+    batch_key VARCHAR(64) PRIMARY KEY,
+    processed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

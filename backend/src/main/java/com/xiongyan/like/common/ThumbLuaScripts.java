@@ -15,9 +15,14 @@ public final class ThumbLuaScripts {
      * KEYS[2]：当前时间片的待同步 Hash，例如 thumb:temp:20261119022030。
      * ARGV[1]：博客 ID，作为用户状态 Hash 的 field。
      * ARGV[2]：userId:blogId，作为待同步 Hash 的 field。
-     * 返回：1 成功；-1 已点赞；-3 临时记录的旧值不符合预期。
+     * ARGV[3]：时间片结束时的 Unix 秒数。
+     * 返回：1 成功；-1 已点赞；-3 临时记录的旧值不符合预期；-4 时间片已关闭。
      */
     public static final RedisScript<Long> LIKE = new DefaultRedisScript<>("""
+            -- 写入前使用 Redis 的时间检查，防止迟到请求重新写入已同步的时间片。
+            if tonumber(redis.call('TIME')[1]) >= tonumber(ARGV[3]) then
+                return -4
+            end
             -- 1. 已点赞直接拒绝，避免同一用户重复点赞。
             if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then
                 return -1
@@ -41,9 +46,14 @@ public final class ThumbLuaScripts {
      * KEYS[2]：当前时间片的待同步 Hash，例如 thumb:temp:20261119022030。
      * ARGV[1]：博客 ID，作为用户状态 Hash 的 field。
      * ARGV[2]：userId:blogId，作为待同步 Hash 的 field。
-     * 返回：1 成功；-2 未点赞；-3 临时记录的旧值不符合预期。
+     * ARGV[3]：时间片结束时的 Unix 秒数。
+     * 返回：1 成功；-2 未点赞；-3 临时记录的旧值不符合预期；-4 时间片已关闭。
      */
     public static final RedisScript<Long> UNLIKE = new DefaultRedisScript<>("""
+            -- 当前时间片关闭后不写入，交由调用方换到新时间片重试。
+            if tonumber(redis.call('TIME')[1]) >= tonumber(ARGV[3]) then
+                return -4
+            end
             -- 1. 未点赞直接拒绝，避免重复取消。
             if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 then
                 return -2

@@ -5,7 +5,8 @@ public enum ThumbLuaResult {
     SUCCESS(1),
     ALREADY_LIKED(-1),
     NOT_LIKED(-2),
-    INVALID_TEMP_STATE(-3);
+    INVALID_TEMP_STATE(-3),
+    TIME_SLICE_CLOSED(-4);
 
     private final long code;
 

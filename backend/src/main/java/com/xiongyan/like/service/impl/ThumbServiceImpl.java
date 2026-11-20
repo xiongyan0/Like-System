@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.redis.core.script.RedisScript;
 
 @Service
 public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements ThumbService {
@@ -45,13 +46,8 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
-        // Lua 内部完成是否已点赞的检查，并更新 2 个 hash
-        // ThumbLuaScripts.LIKE 指出要执行的脚本,并传入	KEYS[1]，KEYS[2]，ARGV[1]，ARGV[2]
-        String userThumbKey = ThumbRedisKeys.userThumbKey(userId);
-        String tempThumbKey = ThumbRedisKeys.tempThumbKey(Instant.now(), intervalSeconds);
-        Long code = redisTemplate.execute(ThumbLuaScripts.LIKE,
-                Arrays.asList(userThumbKey, tempThumbKey),
-                blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId));
+        // 检查时间片 并 执行lua脚本
+        Long code = executeInOpenSlice(ThumbLuaScripts.LIKE, blogId, userId);
         return switch (ThumbLuaResult.fromCode(code)) {
             case SUCCESS -> null;
             case ALREADY_LIKED -> ErrorCode.BLOG_ALREADY_THUMBED;
@@ -68,17 +64,36 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
-        // Lua 内部完成是否已点赞的检查，并更新 2 个 hash
-        String userThumbKey = ThumbRedisKeys.userThumbKey(userId);
-        String tempThumbKey = ThumbRedisKeys.tempThumbKey(Instant.now(), intervalSeconds);
-        Long code = redisTemplate.execute(ThumbLuaScripts.UNLIKE,
-                Arrays.asList(userThumbKey, tempThumbKey),
-                blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId));
+        // 检查时间片 并 执行lua脚本
+        Long code = executeInOpenSlice(ThumbLuaScripts.UNLIKE, blogId, userId);
         return switch (ThumbLuaResult.fromCode(code)) {
             case SUCCESS -> null;
             case NOT_LIKED -> ErrorCode.BLOG_NOT_THUMBED;
             default -> throw new IllegalStateException("取消点赞脚本返回了异常状态: " + code);
         };
+    }
+
+    /**
+     * 时间片已关闭时换到当前片重试；检查和写入仍由同一 Lua 脚本完成。
+     */
+    private Long executeInOpenSlice(RedisScript<Long> script, Long blogId, Long userId) {
+        // 1. 时间片关闭后最多重试3次
+        for (int attempt = 0; attempt < 3; attempt++) {
+            // 2. 获取当前时刻 和 当前时间片结束时刻
+            Instant now = Instant.now();
+            long end = Math.floorDiv(now.getEpochSecond(), intervalSeconds) * intervalSeconds + intervalSeconds;
+            // 3. 使用redisTemplate 调用 Lua 脚本完成 是否已点赞的检查，并更新 2 个 hash
+            // Arrays.asList 里面为 key1、key2，之后依次为 argv1、argv2、argv3
+            Long code = redisTemplate.execute(script,
+                    Arrays.asList(ThumbRedisKeys.userThumbKey(userId),
+                            ThumbRedisKeys.tempThumbKey(now, intervalSeconds)),
+                    blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId), Long.toString(end));
+            // 4. 若时间片未关闭，则返回；已关闭则重试
+            if (ThumbLuaResult.fromCode(code) != ThumbLuaResult.TIME_SLICE_CLOSED) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("连续遇到已关闭的点赞时间片，请检查应用与 Redis 时间");
     }
 
     /**
