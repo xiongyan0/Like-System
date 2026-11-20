@@ -3,7 +3,7 @@ package com.xiongyan.like.common;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 
-/** 集中管理点赞业务的 Lua 脚本；当前只定义脚本，尚未接入点赞接口。 */
+/** 集中管理点赞业务的 Lua 脚本。 */
 public final class ThumbLuaScripts {
 
     private ThumbLuaScripts() {

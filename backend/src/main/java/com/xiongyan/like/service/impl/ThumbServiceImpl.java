@@ -1,35 +1,39 @@
 package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiongyan.like.common.ErrorCode;
+import com.xiongyan.like.common.ThumbLuaResult;
+import com.xiongyan.like.common.ThumbLuaScripts;
 import com.xiongyan.like.common.ThumbRedisKeys;
 import com.xiongyan.like.mapper.BlogMapper;
-import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.entity.Thumb;
 import com.xiongyan.like.mapper.ThumbMapper;
 import com.xiongyan.like.service.ThumbService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements ThumbService {
 
     private final BlogMapper blogMapper;
     private final StringRedisTemplate redisTemplate;
+    private final long intervalSeconds;
 
-    public ThumbServiceImpl(BlogMapper blogMapper, StringRedisTemplate redisTemplate) {
+    public ThumbServiceImpl(BlogMapper blogMapper, StringRedisTemplate redisTemplate,
+                            @Value("${thumb.sync.interval-seconds}") long intervalSeconds) {
         this.blogMapper = blogMapper;
         this.redisTemplate = redisTemplate;
+        if (intervalSeconds <= 0) {
+            throw new IllegalArgumentException("点赞时间片长度必须大于 0");
+        }
+        this.intervalSeconds = intervalSeconds;
     }
 
     /** 按用户组织点赞缓存，同一用户的博客 ID 都作为该 Hash 的 field。 */
@@ -38,73 +42,47 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
     }
 
     /**
-     * 点赞：校验博客和重复记录后，在同一个事务中新增点赞记录并增加点赞数。
+     * 点赞：先校验博客存在，再用 Lua 原子更新 Redis 当前状态和待同步操作。
      */
     @Override
-    @Transactional
     public ErrorCode createThumb(Long blogId, Long userId) {
-        // 1. 先确认博客存在，再复用点赞状态查询（Redis 优先、未命中查 MySQL）。
+        // 博客是否存在仍由 MySQL 校验，避免对不存在的博客写入 Redis。
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
-        if (hasThumb(blogId, userId)) {
-            return ErrorCode.BLOG_ALREADY_THUMBED;
-        }
-
-        // 2. blog表：增加1个点赞
-        Thumb thumb = new Thumb();
-        thumb.setBlogId(blogId);
-        thumb.setUserId(userId);
-        // MyBatis-Plus 的更新条件构造器，描述需要修改的条目和内容
-        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
-        wrapper.eq("id", blogId).setSql("like_count = like_count + 1");
-        if (blogMapper.update(null, wrapper) != 1) {
-            return ErrorCode.BLOG_NOT_FOUND;
-        }
-        // 3. thumb表 新增对应点赞记录
-        save(thumb);
-        // 数据库事务成功提交后再写缓存，避免回滚时 Redis 留下不存在的点赞。
-        syncAfterCommit(() -> redisTemplate.opsForHash().put(redisKey(userId), blogId.toString(), thumb.getId().toString()));
-        return null;
+        // Lua 内部完成是否已点赞的检查，无需在 Java 中先调用 hasThumb。
+        Long code = redisTemplate.execute(ThumbLuaScripts.LIKE,
+                Arrays.asList(redisKey(userId), pendingKey()),
+                blogId.toString(), ThumbRedisKeys.pendingField(userId, blogId));
+        return switch (ThumbLuaResult.fromCode(code)) {
+            case SUCCESS -> null;
+            case ALREADY_LIKED -> ErrorCode.BLOG_ALREADY_THUMBED;
+            default -> throw new IllegalStateException("点赞脚本返回了异常状态: " + code);
+        };
     }
 
     /**
-     * 取消点赞：直接查询 MySQL 中的点赞记录，确认后删除；
-     * 数据库提交成功后再清除对应的 Redis 缓存。
+     * 取消点赞：Lua 原子检查 Redis 当前状态、删除点赞字段并记录待同步操作。
      */
     @Override
-    @Transactional
     public ErrorCode cancelThumb(Long blogId, Long userId) {
-        // 1. 确认博客存在，并从 MySQL 查询当前用户的点赞记录。
+        // 保留博客存在性校验；具体是否已点赞由 Lua 脚本原子判断。
         if (blogMapper.selectById(blogId) == null) {
             return ErrorCode.BLOG_NOT_FOUND;
         }
-        // 2. 从 MySQL 取得记录 ID 用于删除。
-        Thumb thumb = lambdaQuery().eq(Thumb::getBlogId, blogId)
-                .eq(Thumb::getUserId, userId).one();
-        if (thumb == null) {
-            return ErrorCode.BLOG_NOT_THUMBED;
-        }
+        Long code = redisTemplate.execute(ThumbLuaScripts.UNLIKE,
+                Arrays.asList(redisKey(userId), pendingKey()),
+                blogId.toString(), ThumbRedisKeys.pendingField(userId, blogId));
+        return switch (ThumbLuaResult.fromCode(code)) {
+            case SUCCESS -> null;
+            case NOT_LIKED -> ErrorCode.BLOG_NOT_THUMBED;
+            default -> throw new IllegalStateException("取消点赞脚本返回了异常状态: " + code);
+        };
+    }
 
-        // 3. 在数据库事务中减少点赞数，并按 ID + 用户 + 博客删除记录。
-        UpdateWrapper<Blog> wrapper = new UpdateWrapper<>();
-        wrapper.eq("id", blogId).gt("like_count", 0)
-                .setSql("like_count = like_count - 1");
-
-        if (blogMapper.update(null, wrapper) != 1) {
-            return ErrorCode.BLOG_NOT_THUMBED;
-        }
-        LambdaQueryWrapper<Thumb> deleteCondition = new LambdaQueryWrapper<Thumb>()
-                .eq(Thumb::getId, thumb.getId())
-                .eq(Thumb::getUserId, userId)
-                .eq(Thumb::getBlogId, blogId);
-        if (!remove(deleteCondition)) {
-            // 前一步已修改点赞数，必须抛异常才能回滚整个数据库事务。
-            throw new IllegalStateException("删除点赞记录失败，已回滚点赞数更新");
-        }
-        // 数据库事务成功提交后再移除对应博客的缓存字段。
-        syncAfterCommit(() -> redisTemplate.opsForHash().delete(redisKey(userId), blogId.toString()));
-        return null;
+    /** 使用同一时间片配置生成待同步 Hash 的 key。 */
+    private String pendingKey() {
+        return ThumbRedisKeys.pendingOperations(Instant.now(), intervalSeconds);
     }
 
     /**
@@ -115,23 +93,12 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         if (userId == null) {
             return false;
         }
-        // 命中 Redis 时直接返回；未命中时还要兼容历史数据库记录。
-        Boolean cached = redisTemplate.opsForHash().hasKey(redisKey(userId), blogId.toString());
-        if (Boolean.TRUE.equals(cached)) {
-            return true;
-        }
-        // 兼容 Redis 启用前已经存在的数据库记录，并把命中结果回填缓存。
-        Thumb thumb = lambdaQuery().eq(Thumb::getBlogId, blogId)
-                .eq(Thumb::getUserId, userId).one();
-        if (thumb != null) {
-            redisTemplate.opsForHash().put(redisKey(userId), blogId.toString(), thumb.getId().toString());
-            return true;
-        }
-        return false;
+        // Redis 是当前状态来源；取消点赞后不能用尚未同步的 MySQL 旧记录回填。
+        return Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(redisKey(userId), blogId.toString()));
     }
 
     /**
-     * 一次读取当前页各博客的点赞状态；缓存缺失的部分通过一条数据库查询回填。
+     * 一次读取当前页各博客的 Redis 点赞状态；缺失的字段视为未点赞。
      */
     @Override
     public Map<Long, Boolean> batchHasThumb(List<Long> blogIds, Long userId) {
@@ -148,35 +115,11 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
                 .map(key -> (Object) key).toList();
         List<Object> values = redisTemplate.opsForHash().multiGet(redisKey(userId), hashKeys);
 
-        // 将redis的命中结果放到 result；收集未命中的id，后续到 mysql 进一步查询
-        Set<Long> missing = new java.util.HashSet<>();
+        // Redis 中的字段存在即为已点赞；不能根据延迟同步的 MySQL 回填缺失字段。
         for (int i = 0; i < blogIds.size(); i++) {
             boolean exists = values.get(i) != null;
             result.put(blogIds.get(i), exists);
-            if (!exists) missing.add(blogIds.get(i));
-        }
-        if (!missing.isEmpty()) {
-            List<Thumb> thumbs = lambdaQuery().in(Thumb::getBlogId, missing)
-                    .eq(Thumb::getUserId, userId).list();
-            thumbs.forEach(thumb -> {
-                result.put(thumb.getBlogId(), true);
-                redisTemplate.opsForHash().put(redisKey(userId), thumb.getBlogId().toString(), thumb.getId().toString());
-            });
         }
         return result;
-    }
-
-    /**
-     * 将缓存更新延迟到数据库事务提交后执行；无事务时立即执行。
-     * @param action 要执行的 Redis 更新操作
-     */
-    private void syncAfterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { action.run(); }
-            });
-        } else {
-            action.run();
-        }
     }
 }

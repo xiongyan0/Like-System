@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * 点赞 Redis 数据结构的 key/field 约定。
- * 用户状态 Hash 在当前版本仍保存 thumbId；切换为 Redis 先写时才改为点赞标记。
+ * 用户状态 Hash 的 field 是 blogId，value 是已点赞标记 1。
  */
 public final class ThumbRedisKeys {
 
