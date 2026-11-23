@@ -11,7 +11,7 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-# 点赞操作写入临时 Hash 时使用的时间片长度；后续同步任务也应使用同一配置。
+# 点赞操作的时间片长度；定时同步任务使用相同的间隔。
 thumb:
   sync:
     interval-seconds: 10
