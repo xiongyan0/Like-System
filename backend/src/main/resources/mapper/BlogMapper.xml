@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xiongyan.like.mapper.BlogMapper">
+
+    <!-- 每个博客使用自己的净变化量；只更新存在且更新后点赞数非负的博客。 -->
+    <update id="batchUpdateLikeCount">
+        UPDATE blog
+        SET like_count = like_count + CASE id
+        <foreach collection="changes" index="blogId" item="delta">
+            WHEN #{blogId} THEN #{delta}
+        </foreach>
+        END
+        WHERE id IN
+        <foreach collection="changes" index="blogId" item="delta" open="(" separator="," close=")">
+            #{blogId}
+        </foreach>
+        AND like_count + CASE id
+        <foreach collection="changes" index="blogId" item="delta">
+            WHEN #{blogId} THEN #{delta}
+        </foreach>
+        END &gt;= 0
+    </update>
+</mapper>

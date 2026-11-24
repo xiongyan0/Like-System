@@ -1,5 +1,6 @@
 package com.xiongyan.like.service.impl;
 
+import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.service.ThumbBatchSyncService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -14,29 +15,35 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 将一个已结束的临时点赞时间片安全写入 MySQL；定时任务和补偿任务以后复用此入口。
+ * 将一个已结束的临时点赞时间片安全写入 MySQL；定时任务和补偿任务复用此入口。
  * 数据库中的批次标记与点赞变更一起提交，重复调用不会重复增减点赞数。
  */
 @Service
 public class ThumbBatchSyncServiceImpl implements ThumbBatchSyncService {
 
     private static final String TEMP_PREFIX = "thumb:temp:";
+    // 限制单条 CASE SQL 的长度和参数数量，避免高并发时间片生成过大的 SQL。
+    private static final int BLOG_COUNT_BATCH_SIZE = 200;
     private static final DateTimeFormatter SLICE_FORMAT = DateTimeFormatter.ofPattern("uuuuMMddHHmmss")
             .withResolverStyle(ResolverStyle.STRICT);
 
     private final StringRedisTemplate redisTemplate;
     private final JdbcTemplate jdbcTemplate;
+    private final BlogMapper blogMapper;
     private final TransactionTemplate transactionTemplate;
     private final long intervalSeconds;
 
     public ThumbBatchSyncServiceImpl(StringRedisTemplate redisTemplate, JdbcTemplate jdbcTemplate,
+                                 BlogMapper blogMapper,
                                  TransactionTemplate transactionTemplate,
                                  @Value("${thumb.sync.interval-seconds}") long intervalSeconds) {
         this.redisTemplate = redisTemplate;
         this.jdbcTemplate = jdbcTemplate;
+        this.blogMapper = blogMapper;
         this.transactionTemplate = transactionTemplate;
         this.intervalSeconds = intervalSeconds;
     }
@@ -102,23 +109,46 @@ public class ThumbBatchSyncServiceImpl implements ThumbBatchSyncService {
                     throw new IllegalStateException("点赞关系与临时记录不一致: " + item.getKey());
                 }
             }
-            // 11. 更新博客表：一个博客在此时间片内只更新一次。
-            countChanges.forEach((blogId, change) -> {
-                if (change == 0) {
-                    return;
-                }
-                int rows = jdbcTemplate.update("UPDATE blog SET like_count = like_count + ? "
-                        + "WHERE id = ? AND like_count + ? >= 0", change, blogId, change);
-                if (rows != 1) {
-                    throw new IllegalStateException("博客点赞数更新失败: " + blogId);
-                }
-            });
+            // 11. 按博客汇总后的净变化分批更新；任一博客未更新就回滚整个时间片。
+            batchUpdateBlogCounts(countChanges);
             return true;
         });
 
         // 数据库事务已提交（或批次早已提交）后才清理 Redis；清理失败可重试。
         redisTemplate.delete(tempThumbKey);
         return Boolean.TRUE.equals(applied);
+    }
+
+    /**
+     * 分批执行自定义 SQL，避免按博客逐条发送 UPDATE，也避免单条 SQL 过大。
+     * 此方法在 syncTimeSlice 的数据库事务内调用。
+     */
+    private void batchUpdateBlogCounts(Map<Long, Long> countChanges) {
+        Map<Long, Long> batch = new LinkedHashMap<>();
+        for (Map.Entry<Long, Long> entry : countChanges.entrySet()) {
+            // 同一博客的点赞与取消可能相互抵消；净变化为 0 时无需更新。
+            if (entry.getValue() == 0) {
+                continue;
+            }
+            batch.put(entry.getKey(), entry.getValue());
+            if (batch.size() == BLOG_COUNT_BATCH_SIZE) {
+                updateBlogCountBatch(batch);
+                batch.clear();
+            }
+        }
+        // 处理不足一批的剩余博客；空批次不生成 CASE SQL。
+        if (!batch.isEmpty()) {
+            updateBlogCountBatch(batch);
+        }
+    }
+
+    /** 执行一批点赞数更新，并校验所有博客都已成功更新。 */
+    private void updateBlogCountBatch(Map<Long, Long> batch) {
+        // 调用mapper层执行 更新数据库操作，并返回更新的行数
+        int rows = blogMapper.batchUpdateLikeCount(batch);
+        if (rows != batch.size()) {
+            throw new IllegalStateException("博客点赞数批量更新失败，预期 " + batch.size() + " 行，实际 " + rows + " 行");
+        }
     }
 
     /**
