@@ -1,7 +1,7 @@
 package com.xiongyan.like.controller;
 
-import com.xiongyan.like.common.BaseResponse;
-import com.xiongyan.like.common.ResultUtils;
+import com.xiongyan.like.common.response.BaseResponse;
+import com.xiongyan.like.common.response.ResultUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;

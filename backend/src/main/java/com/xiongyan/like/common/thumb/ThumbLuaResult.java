@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.thumb;
 
 /** 点赞 Lua 脚本的返回码；与临时 Hash 中的净变化值是两种不同的数据。 */
 public enum ThumbLuaResult {

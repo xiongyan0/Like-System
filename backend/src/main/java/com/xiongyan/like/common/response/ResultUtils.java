@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.response;
 
 /**
  * 统一返回结果创建工具类。

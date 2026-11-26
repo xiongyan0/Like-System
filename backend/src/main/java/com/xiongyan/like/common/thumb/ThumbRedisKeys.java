@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.thumb;
 
 import java.time.Instant;
 import java.time.ZoneOffset;

@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.thumb;
 
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;

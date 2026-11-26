@@ -1,7 +1,7 @@
 package com.xiongyan.like.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
-import com.xiongyan.like.common.ErrorCode;
+import com.xiongyan.like.common.response.ErrorCode;
 import com.xiongyan.like.model.entity.Thumb;
 
 import java.util.List;

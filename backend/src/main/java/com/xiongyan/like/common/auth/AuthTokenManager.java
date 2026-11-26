@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.auth;
 
 import org.springframework.stereotype.Component;
 

@@ -1,10 +1,10 @@
 package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.xiongyan.like.common.ErrorCode;
-import com.xiongyan.like.common.ThumbLuaResult;
-import com.xiongyan.like.common.ThumbLuaScripts;
-import com.xiongyan.like.common.ThumbRedisKeys;
+import com.xiongyan.like.common.response.ErrorCode;
+import com.xiongyan.like.common.thumb.ThumbLuaResult;
+import com.xiongyan.like.common.thumb.ThumbLuaScripts;
+import com.xiongyan.like.common.thumb.ThumbRedisKeys;
 import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.model.entity.Thumb;
 import com.xiongyan.like.mapper.ThumbMapper;

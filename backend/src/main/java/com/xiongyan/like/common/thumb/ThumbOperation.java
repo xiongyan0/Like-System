@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.thumb;
 
 /** 待同步 Hash 的 value：相对于时间片开始时的点赞净变化。 */
 public enum ThumbOperation {

@@ -15,6 +15,9 @@ spring:
 thumb:
   sync:
     interval-seconds: 10
+    # 补偿任务每分钟运行一次；每轮最多处理 200 个已结束时间片。
+    compensation-interval-ms: 60000
+    compensation-max-slices: 200
 
 mybatis-plus:
   # 扫描自定义的 BlogMapper.xml，供时间片落库时批量更新博客点赞数。

@@ -1,4 +1,4 @@
-package com.xiongyan.like.common;
+package com.xiongyan.like.common.response;
 
 /**
  * 统一管理业务错误码，避免在 Controller 中直接使用数字和错误文案。

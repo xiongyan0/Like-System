@@ -1,8 +1,8 @@
 package com.xiongyan.like.controller;
 
-import com.xiongyan.like.common.BaseResponse;
-import com.xiongyan.like.common.ErrorCode;
-import com.xiongyan.like.common.ResultUtils;
+import com.xiongyan.like.common.response.BaseResponse;
+import com.xiongyan.like.common.response.ErrorCode;
+import com.xiongyan.like.common.response.ResultUtils;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.dto.BlogPageRequest;
 import com.xiongyan.like.model.vo.BlogVO;

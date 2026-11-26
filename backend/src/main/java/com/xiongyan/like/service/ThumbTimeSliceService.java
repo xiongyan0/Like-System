@@ -1,7 +1,7 @@
 package com.xiongyan.like.service;
 
 /** 将已关闭的点赞时间片同步到 MySQL，供正常任务和补偿任务复用。 */
-public interface ThumbBatchSyncService {
+public interface ThumbTimeSliceService {
 
     /**
      * 同步一个已结束的临时 Hash；同一批次重复调用不会重复修改数据库。

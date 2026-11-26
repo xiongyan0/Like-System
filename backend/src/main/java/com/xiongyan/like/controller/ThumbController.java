@@ -1,8 +1,8 @@
 package com.xiongyan.like.controller;
 
-import com.xiongyan.like.common.BaseResponse;
-import com.xiongyan.like.common.ErrorCode;
-import com.xiongyan.like.common.ResultUtils;
+import com.xiongyan.like.common.response.BaseResponse;
+import com.xiongyan.like.common.response.ErrorCode;
+import com.xiongyan.like.common.response.ResultUtils;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.ThumbService;
 import com.xiongyan.like.service.UserService;

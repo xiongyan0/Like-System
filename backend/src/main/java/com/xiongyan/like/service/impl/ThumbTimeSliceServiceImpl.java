@@ -1,7 +1,8 @@
 package com.xiongyan.like.service.impl;
 
+import com.xiongyan.like.common.thumb.ThumbTimeSliceUtils;
 import com.xiongyan.like.mapper.BlogMapper;
-import com.xiongyan.like.service.ThumbBatchSyncService;
+import com.xiongyan.like.service.ThumbTimeSliceService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -10,10 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,13 +20,10 @@ import java.util.Map;
  * 数据库中的批次标记与点赞变更一起提交，重复调用不会重复增减点赞数。
  */
 @Service
-public class ThumbBatchSyncServiceImpl implements ThumbBatchSyncService {
+public class ThumbTimeSliceServiceImpl implements ThumbTimeSliceService {
 
-    private static final String TEMP_PREFIX = "thumb:temp:";
     // 限制单条 CASE SQL 的长度和参数数量，避免高并发时间片生成过大的 SQL。
     private static final int BLOG_COUNT_BATCH_SIZE = 200;
-    private static final DateTimeFormatter SLICE_FORMAT = DateTimeFormatter.ofPattern("uuuuMMddHHmmss")
-            .withResolverStyle(ResolverStyle.STRICT);
 
     private final StringRedisTemplate redisTemplate;
     private final JdbcTemplate jdbcTemplate;
@@ -37,7 +31,7 @@ public class ThumbBatchSyncServiceImpl implements ThumbBatchSyncService {
     private final TransactionTemplate transactionTemplate;
     private final long intervalSeconds;
 
-    public ThumbBatchSyncServiceImpl(StringRedisTemplate redisTemplate, JdbcTemplate jdbcTemplate,
+    public ThumbTimeSliceServiceImpl(StringRedisTemplate redisTemplate, JdbcTemplate jdbcTemplate,
                                  BlogMapper blogMapper,
                                  TransactionTemplate transactionTemplate,
                                  @Value("${thumb.sync.interval-seconds}") long intervalSeconds) {
@@ -155,17 +149,10 @@ public class ThumbBatchSyncServiceImpl implements ThumbBatchSyncService {
      * 在落库前确认这个 Redis 临时 Hash 对应一个合法、已经结束的时间片。
      */
     private void ensureClosedSlice(String key) {
-        // 1. key不为空 且是 时间片hash的key（前缀为thumb:temp:）
-        if (key == null || !key.startsWith(TEMP_PREFIX)) {
-            throw new IllegalArgumentException("非法临时时间片 key: " + key);
-        }
-        // 2. 根据 key 解析出当前时间，并转为秒数
-        LocalDateTime start = LocalDateTime.parse(key.substring(TEMP_PREFIX.length()), SLICE_FORMAT);
-        long epoch = start.toEpochSecond(ZoneOffset.UTC);
-        // 3.检查时间片是否合法 以及 当前时刻 是否超出 时间片结束时刻
-        if (intervalSeconds <= 0 || Math.floorMod(epoch, intervalSeconds) != 0
-                || epoch + intervalSeconds > Instant.now().getEpochSecond()) {
-            throw new IllegalArgumentException("时间片尚未结束或配置不匹配: " + key);
+        // 显式提供配置和当前时间；非法 key 直接抛异常，未结束的时间片也拒绝落库。
+        long nowEpochSecond = Instant.now().getEpochSecond();
+        if (!ThumbTimeSliceUtils.isClosed(key, intervalSeconds, nowEpochSecond)) {
+            throw new IllegalArgumentException("时间片尚未结束: " + key);
         }
     }
 }
