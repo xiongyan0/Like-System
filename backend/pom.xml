@@ -44,6 +44,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
+        <!-- 本地缓存：版本由 Spring Boot 统一管理，当前为 Caffeine 3.1.8。 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <!-- Hutool：提供日期、字符串、集合、加密等常用 Java 工具类，减少重复的基础代码。 -->
         <dependency>
             <groupId>cn.hutool</groupId>

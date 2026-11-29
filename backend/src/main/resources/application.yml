@@ -13,6 +13,13 @@ spring:
 
 # 点赞操作的时间片长度；定时同步任务使用相同的间隔。
 thumb:
+  cache:
+    # 当前只装配基础组件，尚未接入业务；接入后关闭此开关可绕过本地缓存。
+    enabled: true
+    maximum-size: 10000
+    # 写入后 30 秒过期，读取不会续期；仅影响 Caffeine，不修改 Redis TTL。
+    expire-after-write: 30s
+    record-stats: true
   sync:
     interval-seconds: 10
     # 补偿任务每分钟运行一次；每轮最多处理 200 个已结束时间片。
