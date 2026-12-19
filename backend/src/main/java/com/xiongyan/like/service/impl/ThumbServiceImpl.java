@@ -1,6 +1,8 @@
 package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.xiongyan.like.cache.ThumbStatusCache;
+import com.xiongyan.like.cache.ThumbStatusKey;
 import com.xiongyan.like.common.response.ErrorCode;
 import com.xiongyan.like.common.thumb.ThumbLuaResult;
 import com.xiongyan.like.common.thumb.ThumbLuaScripts;
@@ -18,6 +20,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.data.redis.core.script.RedisScript;
 
 @Service
@@ -25,12 +28,15 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
 
     private final BlogMapper blogMapper;
     private final StringRedisTemplate redisTemplate;
+    private final ThumbStatusCache thumbStatusCache;
     private final long intervalSeconds;
 
     public ThumbServiceImpl(BlogMapper blogMapper, StringRedisTemplate redisTemplate,
+                            ThumbStatusCache thumbStatusCache,
                             @Value("${thumb.sync.interval-seconds}") long intervalSeconds) {
         this.blogMapper = blogMapper;
         this.redisTemplate = redisTemplate;
+        this.thumbStatusCache = thumbStatusCache;
         if (intervalSeconds <= 0) {
             throw new IllegalArgumentException("点赞时间片长度必须大于 0");
         }
@@ -77,6 +83,17 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
      * 时间片已关闭时换到当前片重试；检查和写入仍由同一 Lua 脚本完成。
      */
     private Long executeInOpenSlice(RedisScript<Long> script, Long blogId, Long userId) {
+        try {
+            return executeWithSliceRetry(script, blogId, userId);
+        } finally {
+            // Lua 才是写入判断依据。本地旧值与进行中的旧加载必须在返回写请求前失效。
+            // 重复请求也清理；异常时可能已写入 Redis 但响应丢失，因此保守失效更安全。
+            thumbStatusCache.invalidate(new ThumbStatusKey(userId, blogId));
+        }
+    }
+
+    /** 执行 Lua；碰到已结束时间片时换用当前片重试，不通过本地缓存预判状态。 */
+    private Long executeWithSliceRetry(RedisScript<Long> script, Long blogId, Long userId) {
         // 1. 时间片关闭后最多重试3次
         for (int attempt = 0; attempt < 3; attempt++) {
             // 2. 获取当前时刻 和 当前时间片结束时刻
@@ -104,9 +121,12 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         if (userId == null) {
             return false;
         }
-        // Redis 是当前状态来源；取消点赞后不能用尚未同步的 MySQL 旧记录回填。
-        return Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(
-                ThumbRedisKeys.userThumbKey(userId), blogId.toString()));
+        ThumbStatusKey key = new ThumbStatusKey(userId, blogId);
+        // true 和 false 均为命中；只有未命中才执行加载器，异常不转成 false。
+        // Redis 是当前状态来源，不能从尚未同步的 MySQL 回填。
+        return thumbStatusCache.getOrLoad(key, () -> Objects.requireNonNull(
+                redisTemplate.opsForHash().hasKey(ThumbRedisKeys.userThumbKey(userId), blogId.toString()),
+                "Redis 点赞状态查询未返回结果"));
     }
 
     /**
