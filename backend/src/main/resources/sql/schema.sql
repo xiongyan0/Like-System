@@ -34,3 +34,11 @@ CREATE TABLE IF NOT EXISTS thumb_sync_batch (
     batch_key VARCHAR(64) PRIMARY KEY,
     processed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS blog_search_daily (
+    search_day DATE NOT NULL,
+    keyword VARCHAR(128) NOT NULL,
+    search_count BIGINT NOT NULL,
+    last_searched_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (search_day, keyword)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -21,6 +21,13 @@ const saving = ref(false)
 const confirmingDelete = ref(false)
 const busy = computed(() => loading.value || signingIn.value || saving.value)
 const sessionKey = 'like-system.authorization'
+const searchInput = ref('')
+const titleSearchInput = ref(null)
+const activeTitle = ref('')
+const hotSearches = ref([])
+const hotSearchError = ref('')
+const loadingHotSearches = ref(false)
+let hotSearchRequest = 0
 
 async function request(path, { method = 'GET', body } = {}) {
   const headers = new Headers()
@@ -35,25 +42,62 @@ async function request(path, { method = 'GET', body } = {}) {
   return { data: result.data, response }
 }
 
-async function loadPage(current) {
+async function loadPage(current, { recordSearch = false } = {}) {
   loading.value = true
   pageError.value = ''
   actionError.value = ''
   requestedPage.value = current
+  const params = new URLSearchParams({ current })
+  if (activeTitle.value) params.set('title', activeTitle.value)
   try {
-    let { data } = await request(`/api/blog/page?current=${current}`)
+    const result = recordSearch
+      ? await request('/api/blog/search', { method: 'POST', body: JSON.stringify({ title: activeTitle.value }) })
+      : await request(`/api/blog/page?${params}`)
+    let { data } = result
     // 其他用户删除末页文章后，回到仍存在的最后一页。
     if (data.pages > 0 && current > data.pages) {
       requestedPage.value = data.pages
-      const lastPage = await request(`/api/blog/page?current=${data.pages}`)
+      params.set('current', data.pages)
+      const lastPage = await request(`/api/blog/page?${params}`)
       data = lastPage.data
     }
     page.value = data
+    return true
   } catch (error) {
     pageError.value = error.message
+    return false
   } finally {
     loading.value = false
   }
+}
+
+async function searchTitles(title) {
+  if (busy.value) return
+  activeTitle.value = title.trim()
+  searchInput.value = activeTitle.value
+  const recordSearch = Boolean(activeTitle.value)
+  const succeeded = await loadPage(1, { recordSearch })
+  if (succeeded && recordSearch) await loadHotSearches()
+}
+
+async function loadHotSearches() {
+  const requestId = ++hotSearchRequest
+  loadingHotSearches.value = true
+  hotSearchError.value = ''
+  try {
+    const { data } = await request('/api/blog/search/hot')
+    if (requestId === hotSearchRequest) hotSearches.value = data
+  } catch {
+    if (requestId === hotSearchRequest) hotSearchError.value = '暂时无法读取近期热搜。'
+  } finally {
+    if (requestId === hotSearchRequest) loadingHotSearches.value = false
+  }
+}
+
+function clearTitleSearch() {
+  if (busy.value) return
+  titleSearchInput.value?.focus()
+  searchTitles('')
 }
 
 async function openBlog(id) {
@@ -139,6 +183,16 @@ function toggleLike(blog) {
   })
 }
 
+function likeLabel(blog) {
+  if (!user.value) return '登录后点赞'
+  return blog.hasThumb ? '取消点赞' : '点赞'
+}
+
+function reactToBlog(blog) {
+  if (user.value) return toggleLike(blog)
+  loginInput.value?.focus()
+}
+
 async function signIn() {
   signingIn.value = true
   signInError.value = ''
@@ -192,7 +246,7 @@ onMounted(async () => {
       signingIn.value = false
     }
   }
-  await loadPage(1)
+  await Promise.all([loadPage(1), loadHotSearches()])
 })
 </script>
 
@@ -233,11 +287,9 @@ onMounted(async () => {
         <p class="body-text">{{ detail.content }}</p>
         <div class="detail-footer">
           <div class="actions">
-            <button v-if="user" class="like-button" :class="{ 'is-liked': detail.hasThumb }"
-              type="button" :disabled="busy"
-              @click="toggleLike(detail)">{{ detail.hasThumb ? '取消点赞' : '点赞' }}</button>
-            <button v-else class="like-button" type="button" :disabled="busy"
-              @click="loginInput?.focus()">登录后点赞</button>
+            <button class="like-button" :class="{ 'is-liked': user && detail.hasThumb }"
+              type="button" :disabled="busy" :aria-label="likeLabel(detail)" :title="likeLabel(detail)"
+              @click="reactToBlog(detail)"><span aria-hidden="true">{{ user && detail.hasThumb ? '♥' : '♡' }}</span></button>
             <span class="count">{{ detail.likeCount ?? 0 }} 个赞</span>
           </div>
           <div v-if="detail.editable && !confirmingDelete" class="actions">
@@ -257,54 +309,89 @@ onMounted(async () => {
       </article>
     </template>
     <template v-else>
+      <form class="title-search" role="search" @submit.prevent="searchTitles(searchInput)">
+        <label class="sr-only" for="title-search">搜索博客标题</label>
+        <div class="search-field">
+          <input id="title-search" ref="titleSearchInput" v-model="searchInput" type="search"
+            maxlength="128" placeholder="搜索博客标题" @keydown.esc.prevent="clearTitleSearch" />
+          <button v-if="searchInput || activeTitle" class="search-clear" type="button"
+            aria-label="清除标题搜索" :disabled="busy" @click="clearTitleSearch">×</button>
+        </div>
+        <button class="primary" :disabled="busy">搜索</button>
+      </form>
       <div class="list-heading">
         <div>
           <h1>博客列表</h1>
-          <p v-if="page && !pageError" class="count">共 {{ page.total }} 篇文章</p>
+          <p v-if="page && !pageError" class="count">
+            {{ activeTitle ? `「${activeTitle}」的搜索结果` : '全部文章' }} · 共 {{ page.total }} 篇
+          </p>
         </div>
         <button v-if="user" class="primary" type="button" :disabled="busy"
           @click="startEditor()">发布博客</button>
       </div>
 
-      <p v-if="actionError" class="error-text" role="alert">{{ actionError }}</p>
-      <section aria-label="博客查询结果" :aria-busy="loading">
-        <div v-if="pageError" class="notice" role="alert">
-          <p class="error-text">列表加载失败。{{ pageError }}</p>
-          <button type="button" :disabled="loading" @click="loadPage(requestedPage)">重试</button>
-        </div>
-        <p v-else-if="loading" class="notice" role="status">正在加载博客…</p>
-        <p v-else-if="page && page.records.length === 0" class="notice">暂无博客</p>
-        <ol v-else-if="page" class="articles">
-          <li v-for="blog in page.records" :key="blog.id">
-            <article class="list-entry">
-              <time v-if="blog.createTime" :datetime="blog.createTime">{{ formatDate(blog.createTime) }}</time>
-              <div class="entry-copy">
-                <h2><button class="title-link" type="button" :disabled="busy"
-                  @click="openBlog(blog.id)">{{ blog.title }}</button></h2>
-                <p class="excerpt">{{ blog.content }}</p>
-              </div>
-              <div class="actions likes" :class="{ liked: user && blog.hasThumb }">
-                <button v-if="user" class="like-button" :class="{ 'is-liked': blog.hasThumb }"
-                  type="button" :disabled="busy"
-                  :aria-label="`${blog.hasThumb ? '取消点赞' : '点赞'} ${blog.title}`"
-                  @click="toggleLike(blog)">{{ blog.hasThumb ? '取消点赞' : '点赞' }}</button>
-                <button v-else class="like-button" type="button" :disabled="busy"
-                  :aria-label="`登录后点赞 ${blog.title}`"
-                  @click="loginInput?.focus()">登录后点赞</button>
-                <span>{{ blog.likeCount ?? 0 }} 个赞</span>
-              </div>
-            </article>
-          </li>
-        </ol>
-      </section>
+      <div class="feed-layout">
+        <div class="feed-main">
+          <p v-if="actionError" class="error-text" role="alert">{{ actionError }}</p>
+          <section aria-label="博客查询结果" :aria-busy="loading">
+            <div v-if="pageError" class="notice" role="alert">
+              <p class="error-text">列表加载失败。{{ pageError }}</p>
+              <button type="button" :disabled="loading" @click="loadPage(requestedPage)">重试</button>
+            </div>
+            <p v-else-if="loading" class="notice" role="status">正在加载博客…</p>
+            <p v-else-if="page && page.records.length === 0" class="notice">
+              {{ activeTitle ? '没有匹配的博客标题。' : '暂无博客' }}
+            </p>
+            <ol v-else-if="page" class="articles">
+              <li v-for="blog in page.records" :key="blog.id">
+                <article class="list-entry">
+                  <time v-if="blog.createTime" :datetime="blog.createTime">{{ formatDate(blog.createTime) }}</time>
+                  <div class="entry-copy">
+                    <h2><button class="title-link" type="button" :disabled="busy"
+                      @click="openBlog(blog.id)">{{ blog.title }}</button></h2>
+                    <p class="excerpt">{{ blog.content }}</p>
+                  </div>
+                  <div class="actions likes" :class="{ liked: user && blog.hasThumb }">
+                    <button class="like-button" :class="{ 'is-liked': user && blog.hasThumb }"
+                      type="button" :disabled="busy" :aria-label="`${likeLabel(blog)} ${blog.title}`"
+                      :title="likeLabel(blog)" @click="reactToBlog(blog)">
+                      <span aria-hidden="true">{{ user && blog.hasThumb ? '♥' : '♡' }}</span>
+                    </button>
+                    <span>{{ blog.likeCount ?? 0 }} 个赞</span>
+                  </div>
+                </article>
+              </li>
+            </ol>
+          </section>
 
-      <nav v-if="page && page.pages > 1 && !pageError" class="pagination" aria-label="博客列表分页">
-        <button type="button" :disabled="busy || page.current <= 1"
-          @click="loadPage(page.current - 1)">上一页</button>
-        <span>第 {{ page.current }} / {{ page.pages }} 页</span>
-        <button type="button" :disabled="busy || page.current >= page.pages"
-          @click="loadPage(page.current + 1)">下一页</button>
-      </nav>
+          <nav v-if="page && page.pages > 1 && !pageError" class="pagination" aria-label="博客列表分页">
+            <button type="button" :disabled="busy || page.current <= 1"
+              @click="loadPage(page.current - 1)">上一页</button>
+            <span>第 {{ page.current }} / {{ page.pages }} 页</span>
+            <button type="button" :disabled="busy || page.current >= page.pages"
+              @click="loadPage(page.current + 1)">下一页</button>
+          </nav>
+        </div>
+        <aside class="hot-panel" aria-labelledby="hot-search-heading">
+          <h2 id="hot-search-heading">近期热搜</h2>
+          <p class="hot-caption">全站 · 最近 7 天</p>
+          <div v-if="hotSearchError" class="hot-empty" role="status">
+            <p>{{ hotSearchError }}</p>
+            <button type="button" @click="loadHotSearches">重试</button>
+          </div>
+          <p v-else-if="loadingHotSearches && !hotSearches.length" class="hot-empty">正在加载…</p>
+          <p v-else-if="!hotSearches.length" class="hot-empty">暂无搜索记录。</p>
+          <ol v-else class="hot-list">
+            <li v-for="(item, index) in hotSearches" :key="item.title">
+              <button class="hot-term" type="button" :disabled="busy"
+                :style="{ '--heat': (5 - index) / 5 }"
+                @click="searchTitles(item.title)">
+                <span>{{ item.title }}</span><small>{{ item.count }} 次</small>
+              </button>
+            </li>
+          </ol>
+        </aside>
+      </div>
     </template>
   </main>
 </template>

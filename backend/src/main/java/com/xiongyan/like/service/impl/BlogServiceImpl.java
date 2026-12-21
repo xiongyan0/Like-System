@@ -77,8 +77,13 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     @Override
     public BlogPageVO pageBlogs(BlogPageRequest request, Long userId) {
         // 统一设置每页 10 条，前端只需要传入页码即可。
-        Page<Blog> page = page(new Page<>(request.getCurrent(), 10),
-                new LambdaQueryWrapper<Blog>().orderByDesc(Blog::getId));
+        LambdaQueryWrapper<Blog> query = new LambdaQueryWrapper<Blog>().orderByDesc(Blog::getId);
+        String title = request.getTitle();
+        if (title != null && !title.isBlank()) {
+            // 按字面匹配标题片段，包括百分号和下划线等普通字符。
+            query.apply("LOCATE({0}, title) > 0", title.strip());
+        }
+        Page<Blog> page = page(new Page<>(request.getCurrent(), 10), query);
         // 收集当前页 ID，批量查询点赞状态，避免逐篇查询造成 N+1 次访问。
         List<Long> blogIds = page.getRecords().stream().map(Blog::getId).toList();
         Map<Long, Boolean> thumbStatus = thumbService.batchHasThumb(blogIds, userId);

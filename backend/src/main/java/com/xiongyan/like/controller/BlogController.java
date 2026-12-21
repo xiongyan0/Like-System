@@ -5,10 +5,13 @@ import com.xiongyan.like.common.response.ErrorCode;
 import com.xiongyan.like.common.response.ResultUtils;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.dto.BlogPageRequest;
+import com.xiongyan.like.model.dto.BlogSearchRequest;
+import com.xiongyan.like.model.vo.BlogHotSearchVO;
 import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.model.vo.BlogPageVO;
 import com.xiongyan.like.model.entity.User;
 import com.xiongyan.like.service.BlogService;
+import com.xiongyan.like.service.BlogSearchService;
 import com.xiongyan.like.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * 博客增删改查接口。
  */
@@ -30,10 +35,12 @@ public class BlogController {
 
     private final BlogService blogService;
     private final UserService userService;
+    private final BlogSearchService blogSearchService;
 
-    public BlogController(BlogService blogService, UserService userService) {
+    public BlogController(BlogService blogService, UserService userService, BlogSearchService blogSearchService) {
         this.blogService = blogService;
         this.userService = userService;
+        this.blogSearchService = blogSearchService;
     }
 
     /**
@@ -110,5 +117,23 @@ public class BlogController {
         User user = userService.getLoginUser(authorization);
         Long userId = user == null ? null : user.getId();
         return ResultUtils.success(blogService.pageBlogs(request, userId));
+    }
+
+    /** 用户主动提交一次搜索时计数，分页读取独立进行。 */
+    @PostMapping("/search")
+    public BaseResponse<BlogPageVO> searchBlogs(
+            @Valid @RequestBody BlogSearchRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String title = request.title().strip();
+        BlogPageRequest pageRequest = new BlogPageRequest();
+        pageRequest.setTitle(title);
+        BaseResponse<BlogPageVO> response = pageBlogs(pageRequest, authorization);
+        blogSearchService.recordSearch(title);
+        return response;
+    }
+
+    @GetMapping("/search/hot")
+    public BaseResponse<List<BlogHotSearchVO>> hotSearches() {
+        return ResultUtils.success(blogSearchService.hotSearches());
     }
 }

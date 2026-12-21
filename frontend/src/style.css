@@ -75,9 +75,59 @@ h1 {
   font: 750 clamp(2.1rem, 5vw, 3.5rem)/1.15 var(--heading);
   overflow-wrap: anywhere;
 }
-.list-heading .count { margin: 12px 0 0; }
+.list-heading .count { margin: 12px 0 0; white-space: normal; overflow-wrap: anywhere; }
+.list-heading h1 { font-size: clamp(1.85rem, 4vw, 2.55rem); }
 .count, time, .pagination span { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .count { white-space: nowrap; }
+
+.title-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 22px;
+}
+.search-field { position: relative; flex: 1; min-width: 0; }
+.search-field input { width: 100%; padding-inline: 16px 42px; }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute;
+  inset-inline-end: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.feed-layout { display: grid; grid-template-columns: minmax(0, 1fr) 262px; align-items: start; gap: 19px; }
+.hot-panel { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 21px; }
+.hot-panel h2 { margin: 0; font: 750 1.35rem var(--heading); }
+.hot-caption, .hot-empty { margin: 8px 0 0; font-size: .875rem; color: var(--muted); }
+.hot-empty { margin-top: 17px; line-height: 1.6; }
+.hot-list { list-style: none; margin: 13px 0 0; padding: 0; }
+.hot-list li + li { border-top: 1px solid var(--line); }
+.hot-term {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  text-align: left;
+  background: transparent;
+  overflow-wrap: anywhere;
+  font-size: calc(.875rem + var(--heat) * .7rem);
+  color: color-mix(in srgb, #776b8d, #2f195b calc(var(--heat) * 100%));
+}
+.hot-term:not(:disabled):hover { background: transparent; }
+.hot-term:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.hot-term small { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 
 .articles, .notice {
   margin: 0;
@@ -90,10 +140,10 @@ h1 {
 .articles li + li { border-top: 1px solid var(--line); }
 .list-entry {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr) auto;
-  gap: 18px;
+  grid-template-columns: 91px minmax(0, 1fr) auto;
+  gap: 13px;
   align-items: start;
-  padding: 27px 33px;
+  padding: 25px 24px;
 }
 .list-entry time { padding-top: 6px; }
 .entry-copy { grid-column: 2; }
@@ -114,15 +164,19 @@ h1 {
 .likes { justify-content: flex-end; color: var(--muted); font-size: .875rem; }
 .likes.liked { color: var(--accent); }
 .like-button {
-  min-height: 35px;
-  padding: 6px 12px;
-  border-color: #e2d9f2;
-  border-radius: 99px;
-  background: #f7f3fd;
-  color: var(--accent);
-  font-size: .875rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: #65516e;
+  font: 400 27px/1 Arial, sans-serif;
 }
-.like-button.is-liked { background: #e9dffb; border-color: #d7c6f1; }
+.like-button:not(:disabled):hover { background: #f9edf0; border-color: transparent; color: #b2224b; }
+.like-button.is-liked { background: #fce8ee; color: #b2224b; }
 .primary { padding-inline: 19px; background: var(--accent); border-color: var(--accent); color: white; }
 .primary:not(:disabled):hover { background: #3f2b82; color: white; }
 .danger { color: #972f37; border-color: #ead4d6; }
@@ -155,6 +209,17 @@ h1 {
 .editor .actions { margin-top: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+@media (max-width: 930px) {
+  .list-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .entry-copy { grid-column: 1; }
+  .list-entry time { grid-column: 1 / -1; padding-top: 0; }
+}
+
+@media (max-width: 760px) {
+  .feed-layout { grid-template-columns: minmax(0, 1fr); }
+  .hot-panel { grid-row: 1; }
+}
+
 @media (max-width: 680px) {
   .site-inner, main { width: calc(100% - 30px); }
   .account { gap: 6px; }
@@ -164,6 +229,7 @@ h1 {
   .brand-mark { width: 31px; height: 31px; border-radius: 9px; }
   main { padding-top: 25px; }
   .list-heading { min-height: 131px; padding: 23px 19px; }
+  .title-search { gap: 6px; }
   .list-entry { grid-template-columns: 1fr; gap: 8px; padding: 21px 19px; }
   .entry-copy { grid-column: 1; }
   .list-entry time { padding-top: 0; }
