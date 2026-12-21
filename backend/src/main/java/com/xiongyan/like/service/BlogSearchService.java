@@ -18,7 +18,10 @@ public class BlogSearchService {
     public void recordSearch(String title) {
         jdbcTemplate.update("""
                 INSERT INTO blog_search_daily (search_day, keyword, search_count, last_searched_at)
-                VALUES (CURRENT_DATE, ?, 1, CURRENT_TIMESTAMP(6))
+                SELECT CURRENT_DATE, title, 1, CURRENT_TIMESTAMP(6)
+                FROM blog
+                WHERE LOCATE(?, title) > 0
+                GROUP BY title
                 ON DUPLICATE KEY UPDATE search_count = search_count + 1,
                     last_searched_at = CURRENT_TIMESTAMP(6)
                 """, title);
