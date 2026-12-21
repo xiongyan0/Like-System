@@ -16,5 +16,6 @@ public class BlogVO {
     private Long likeCount;
     /** 当前用户是否已经点赞。未登录时返回 false。 */
     private Boolean hasThumb;
+    private boolean editable;
     private LocalDateTime createTime;
 }

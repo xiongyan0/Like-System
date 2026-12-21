@@ -2,6 +2,7 @@ package com.xiongyan.like.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiongyan.like.model.dto.BlogPageRequest;
 import com.xiongyan.like.model.dto.BlogRequest;
 import com.xiongyan.like.model.entity.Blog;
@@ -38,7 +39,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         blog.setContent(request.getContent());
         blog.setLikeCount(0L);
         save(blog);
-        return toBlogVO(blog);
+        return toBlogVO(blog, userId, false);
     }
 
     /**
@@ -55,7 +56,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         }
         blog.setTitle(request.getTitle());
         blog.setContent(request.getContent());
-        return updateById(blog) ? toBlogVO(blog) : null;
+        return updateById(blog) ? toBlogVO(blog, userId, false) : null;
     }
 
     /**
@@ -76,12 +77,15 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     @Override
     public BlogPageVO pageBlogs(BlogPageRequest request, Long userId) {
         // 统一设置每页 10 条，前端只需要传入页码即可。
-        Page<Blog> page = page(new Page<>(request.getCurrent(), 10));
+        Page<Blog> page = page(new Page<>(request.getCurrent(), 10),
+                new LambdaQueryWrapper<Blog>().orderByDesc(Blog::getId));
         // 收集当前页 ID，批量查询点赞状态，避免逐篇查询造成 N+1 次访问。
         List<Long> blogIds = page.getRecords().stream().map(Blog::getId).toList();
         Map<Long, Boolean> thumbStatus = thumbService.batchHasThumb(blogIds, userId);
         return new BlogPageVO(
-                page.getRecords().stream().map(blog -> toBlogVO(blog, thumbStatus.getOrDefault(blog.getId(), false))).toList(),
+                page.getRecords().stream()
+                        .map(blog -> toBlogVO(blog, userId, thumbStatus.getOrDefault(blog.getId(), false)))
+                        .toList(),
                 page.getCurrent(),
                 page.getSize(),
                 page.getTotal(),
@@ -95,31 +99,18 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     @Override
     public BlogVO getBlogVOById(Long blogId, Long userId) {
         Blog blog = getById(blogId);
-        return blog == null ? null : toBlogVO(blog, userId);
-    }
-
-    /**
-     * 将数据库实体转换为博客展示对象，避免直接暴露 userId、updateTime 等字段。
-     */
-    private BlogVO toBlogVO(Blog blog) {
-        return toBlogVO(blog, null);
-    }
-
-    /**
-     * 将博客实体转换为展示对象，并补充当前用户的点赞状态。
-     */
-    private BlogVO toBlogVO(Blog blog, Long userId) {
-        return toBlogVO(blog, thumbService.hasThumb(blog.getId(), userId));
+        return blog == null ? null : toBlogVO(blog, userId, thumbService.hasThumb(blog.getId(), userId));
     }
 
     /** 使用已批量查出的点赞状态组装展示对象，不再重复查询缓存。 */
-    private BlogVO toBlogVO(Blog blog, boolean hasThumb) {
+    private BlogVO toBlogVO(Blog blog, Long userId, boolean hasThumb) {
         BlogVO blogVO = new BlogVO();
         blogVO.setId(blog.getId());
         blogVO.setTitle(blog.getTitle());
         blogVO.setContent(blog.getContent());
         blogVO.setLikeCount(blog.getLikeCount());
         blogVO.setHasThumb(hasThumb);
+        blogVO.setEditable(userId != null && userId.equals(blog.getUserId()));
         blogVO.setCreateTime(blog.getCreateTime());
         return blogVO;
     }

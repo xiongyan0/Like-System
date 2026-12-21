@@ -3,7 +3,7 @@
 项目按前后端分离组织：
 
 - `backend`：Spring Boot 3 + MyBatis-Plus 后端服务
-- `frontend`：前端项目目录（后续创建）
+- `frontend`：Vue 3 + Vite 博客与点赞页面，见 [前端启动方式](frontend/README.md)
 
 ## 单条点赞状态缓存
 
