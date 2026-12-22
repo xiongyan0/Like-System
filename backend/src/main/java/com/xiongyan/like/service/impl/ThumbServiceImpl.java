@@ -142,17 +142,18 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
             blogIds.forEach(id -> result.put(id, false));
             return result;
         }
-        // HMGET 按传入 field 的顺序返回结果，null 表示该博客未在缓存中。
-        List<Object> hashKeys = blogIds.stream().map(Object::toString)
-                .map(key -> (Object) key).toList();
-        List<Object> values = redisTemplate.opsForHash().multiGet(
-                ThumbRedisKeys.userThumbKey(userId), hashKeys);
-
-        // Redis 中的字段存在即为已点赞；不能根据延迟同步的 MySQL 回填缺失字段。
-        for (int i = 0; i < blogIds.size(); i++) {
-            boolean exists = values.get(i) != null;
-            result.put(blogIds.get(i), exists);
-        }
+        List<ThumbStatusKey> keys = blogIds.stream().distinct()
+                .map(id -> new ThumbStatusKey(userId, id)).toList();
+        Map<ThumbStatusKey, Boolean> statuses = thumbStatusCache.getOrLoadBatch(keys, missing -> {
+            List<Object> fields = missing.stream().map(key -> (Object) Long.toString(key.blogId())).toList();
+            List<Object> values = Objects.requireNonNull(redisTemplate.opsForHash().multiGet(
+                    ThumbRedisKeys.userThumbKey(userId), fields), "Redis 点赞状态查询未返回结果");
+            if (values.size() != missing.size()) throw new IllegalStateException("Redis 返回数量不匹配");
+            Map<ThumbStatusKey, Boolean> loaded = new HashMap<>();
+            for (int i = 0; i < missing.size(); i++) loaded.put(missing.get(i), values.get(i) != null);
+            return loaded;
+        });
+        statuses.forEach((key, value) -> result.put(key.blogId(), value));
         return result;
     }
 }

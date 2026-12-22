@@ -32,6 +32,18 @@ class ThumbStatusCacheTest {
         assertEquals(Boolean.FALSE, cache.getIfPresent(key));
     }
 
+    @Test
+    void batchLoadDoesNotRestoreValueInvalidatedDuringLoad() {
+        ThumbStatusCache cache = cache(true, true, new AtomicLong());
+        ThumbStatusKey key = new ThumbStatusKey(1, 1);
+        var result = cache.getOrLoadBatch(java.util.List.of(key), keys -> {
+            cache.invalidate(key);
+            return java.util.Map.of(key, true);
+        });
+        assertTrue(result.get(key));
+        assertNull(cache.getIfPresent(key));
+    }
+
     /** 写入后 30 秒过期；第 29 秒的读取不能为旧值续期。 */
     @Test
     void expiresAfterWriteWithoutExtendingOnRead() {

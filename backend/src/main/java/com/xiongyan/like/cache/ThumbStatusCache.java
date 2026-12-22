@@ -7,6 +7,9 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import com.xiongyan.like.config.ThumbCacheProperties;
 
 import java.util.Objects;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.function.Function;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -137,6 +140,50 @@ public final class ThumbStatusCache {
             task.completeExceptionally(e);
             throw e;
         }
+    }
+
+    /** 批量复用同键加载；只对本次负责的未命中键调用批量加载器。 */
+    public Map<ThumbStatusKey, Boolean> getOrLoadBatch(List<ThumbStatusKey> keys,
+            Function<List<ThumbStatusKey>, Map<ThumbStatusKey, Boolean>> loader) {
+        if (!enabled) return loader.apply(keys);
+        Map<ThumbStatusKey, Boolean> result = new LinkedHashMap<>();
+        Map<ThumbStatusKey, CompletableFuture<Boolean>> owned = new LinkedHashMap<>();
+        Map<ThumbStatusKey, CompletableFuture<Boolean>> waiting = new LinkedHashMap<>();
+        synchronized (lifecycleLock) {
+            for (ThumbStatusKey key : keys) {
+                if (result.containsKey(key) || waiting.containsKey(key)) continue;
+                Boolean value = localCache.getIfPresent(key);
+                if (value != null) { result.put(key, value); continue; }
+                CompletableFuture<Boolean> task = loading.get(key);
+                if (task == null) {
+                    task = new CompletableFuture<>();
+                    loading.put(key, task);
+                    owned.put(key, task);
+                }
+                waiting.put(key, task);
+            }
+        }
+        if (!owned.isEmpty()) {
+            try {
+                Map<ThumbStatusKey, Boolean> values = loader.apply(List.copyOf(owned.keySet()));
+                owned.keySet().forEach(key -> Objects.requireNonNull(values.get(key), "加载结果不能为 null"));
+                synchronized (lifecycleLock) {
+                    owned.forEach((key, task) -> {
+                        if (loading.get(key) == task) {
+                            localCache.put(key, values.get(key));
+                            loading.remove(key);
+                        }
+                    });
+                }
+                owned.forEach((key, task) -> task.complete(values.get(key)));
+            } catch (RuntimeException | Error e) {
+                synchronized (lifecycleLock) { owned.forEach((key, task) -> loading.remove(key, task)); }
+                owned.values().forEach(task -> task.completeExceptionally(e));
+                throw e;
+            }
+        }
+        waiting.forEach((key, task) -> result.put(key, awaitLoad(task)));
+        return result;
     }
 
     /**

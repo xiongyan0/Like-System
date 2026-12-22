@@ -87,14 +87,15 @@ class ThumbServiceCacheTest {
         assertTrue(service.hasThumb(101L, 1L));
     }
 
-    /** 列表暂时保留原有 HMGET，不退化为逐条 Redis 查询，也不在本次改造中回填本地。 */
     @Test
-    void preservesBatchReadPath() {
-        when(hashes.multiGet(eq("thumb:user:1"), anyCollection())).thenReturn(java.util.Arrays.asList("1", null));
+    void batchReadsOnlyCacheMisses() {
+        cache.put(key, true);
+        when(hashes.multiGet(eq("thumb:user:1"), eq(List.of("102"))))
+                .thenReturn(java.util.Arrays.asList((Object) null));
         var result = service.batchHasThumb(List.of(101L, 102L), 1L);
         assertTrue(result.get(101L));
         assertFalse(result.get(102L));
-        verify(hashes).multiGet(eq("thumb:user:1"), anyCollection());
-        assertNull(cache.getIfPresent(key));
+        assertFalse(service.batchHasThumb(List.of(101L, 102L), 1L).get(102L));
+        verify(hashes, times(1)).multiGet(eq("thumb:user:1"), eq(List.of("102")));
     }
 }
