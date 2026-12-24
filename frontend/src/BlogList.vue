@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BlogEditor from './BlogEditor.vue'
 
 const page = ref(null)
@@ -28,6 +28,52 @@ const hotSearches = ref([])
 const hotSearchError = ref('')
 const loadingHotSearches = ref(false)
 let hotSearchRequest = 0
+let viewRequest = 0
+
+function blogUrl(id = null, current = requestedPage.value) {
+  const params = new URLSearchParams()
+  if (activeTitle.value) params.set('title', activeTitle.value)
+  if (current > 1) params.set('page', current)
+  const query = params.toString()
+  return (id === null ? '/' : `/blog/${id}`) + (query ? `?${query}` : '')
+}
+
+function writeLocation(url, replace = false) {
+  if (window.location.pathname + window.location.search === url) return
+  if (replace) window.history.replaceState(null, '', url)
+  else window.history.pushState(null, '', url)
+}
+
+function restoreLocation() {
+  const params = new URLSearchParams(window.location.search)
+  const current = Number(params.get('page'))
+  requestedPage.value = Number.isSafeInteger(current) && current > 0 ? current : 1
+  activeTitle.value = (params.get('title') ?? '').trim().slice(0, 128)
+  searchInput.value = activeTitle.value
+  editor.value = null
+  confirmingDelete.value = false
+  const id = /^\/blog\/([1-9]\d*)\/?$/.exec(window.location.pathname)?.[1] ?? null
+  if (id !== null) return openBlog(id)
+  detailId.value = null
+  detail.value = null
+  return loadPage(requestedPage.value)
+}
+
+function changePage(current) {
+  writeLocation(blogUrl(null, current))
+  return loadPage(current)
+}
+
+function navigateBlog(id) {
+  writeLocation(blogUrl(id))
+  return openBlog(id)
+}
+
+function followBlog(event, id) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  if (!busy.value) navigateBlog(id)
+}
 
 async function request(path, { method = 'GET', body } = {}) {
   const headers = new Headers()
@@ -43,6 +89,7 @@ async function request(path, { method = 'GET', body } = {}) {
 }
 
 async function loadPage(current, { recordSearch = false } = {}) {
+  const requestId = ++viewRequest
   loading.value = true
   pageError.value = ''
   actionError.value = ''
@@ -53,21 +100,28 @@ async function loadPage(current, { recordSearch = false } = {}) {
     const result = recordSearch
       ? await request('/api/blog/search', { method: 'POST', body: JSON.stringify({ title: activeTitle.value }) })
       : await request(`/api/blog/page?${params}`)
+    if (requestId !== viewRequest) return false
     let { data } = result
     // 其他用户删除末页文章后，回到仍存在的最后一页。
     if (data.pages > 0 && current > data.pages) {
       requestedPage.value = data.pages
       params.set('current', data.pages)
       const lastPage = await request(`/api/blog/page?${params}`)
+      if (requestId !== viewRequest) return false
       data = lastPage.data
+      writeLocation(blogUrl(null, data.current), true)
+    }
+    if (data.pages === 0 && current > 1) {
+      requestedPage.value = 1
+      writeLocation(blogUrl(null, 1), true)
     }
     page.value = data
     return true
   } catch (error) {
-    pageError.value = error.message
+    if (requestId === viewRequest) pageError.value = error.message
     return false
   } finally {
-    loading.value = false
+    if (requestId === viewRequest) loading.value = false
   }
 }
 
@@ -75,6 +129,7 @@ async function searchTitles(title) {
   if (busy.value) return
   activeTitle.value = title.trim()
   searchInput.value = activeTitle.value
+  writeLocation(blogUrl(null, 1))
   const recordSearch = Boolean(activeTitle.value)
   const succeeded = await loadPage(1, { recordSearch })
   if (succeeded && recordSearch) await loadHotSearches()
@@ -101,6 +156,7 @@ function clearTitleSearch() {
 }
 
 async function openBlog(id) {
+  const requestId = ++viewRequest
   detailId.value = id
   detail.value = null
   detailError.value = ''
@@ -109,15 +165,16 @@ async function openBlog(id) {
   loading.value = true
   try {
     const { data } = await request(`/api/blog/${id}`)
-    detail.value = data
+    if (requestId === viewRequest) detail.value = data
   } catch (error) {
-    detailError.value = error.message
+    if (requestId === viewRequest) detailError.value = error.message
   } finally {
-    loading.value = false
+    if (requestId === viewRequest) loading.value = false
   }
 }
 
-async function showList(current = requestedPage.value) {
+async function showList(current = requestedPage.value, { replace = false } = {}) {
+  writeLocation(blogUrl(null, current), replace)
   detailId.value = null
   detail.value = null
   actionError.value = ''
@@ -150,22 +207,24 @@ async function submitAction(action) {
 
 function saveBlog(draft) {
   return submitAction(async () => {
-    const target = editor.value.blog
+    const currentEditor = editor.value
+    const target = currentEditor.blog
     const { data } = await request(target ? `/api/blog/${target.id}` : '/api/blog', {
       method: target ? 'PUT' : 'POST',
       body: JSON.stringify(draft),
     })
+    if (editor.value !== currentEditor) return
     editor.value = null
     if (!target) requestedPage.value = 1
-    await openBlog(data.id)
+    await navigateBlog(data.id)
   })
 }
 
 function deleteBlog() {
   return submitAction(async () => {
-    await request(`/api/blog/${detailId.value}`, { method: 'DELETE' })
-    confirmingDelete.value = false
-    await showList()
+    const id = detailId.value
+    await request(`/api/blog/${id}`, { method: 'DELETE' })
+    if (detailId.value === id) await showList(requestedPage.value, { replace: true })
   })
 }
 
@@ -173,8 +232,13 @@ function toggleLike(blog) {
   return submitAction(async () => {
     const { id, hasThumb } = blog
     await request(`/api/blog/${id}/thumb`, { method: hasThumb ? 'DELETE' : 'POST' })
-    blog.hasThumb = !hasThumb
-    blog.likeCount = Math.max(0, (blog.likeCount ?? 0) + (hasThumb ? -1 : 1))
+    const { data } = await request(`/api/blog/${id}`)
+    blog.hasThumb = data.hasThumb
+    blog.likeCount = data.likeCount
+    if (detail.value?.id === id && detail.value !== blog) {
+      detail.value.hasThumb = data.hasThumb
+      detail.value.likeCount = data.likeCount
+    }
     const listEntry = page.value?.records.find(entry => entry.id === id)
     if (listEntry && listEntry !== blog) {
       listEntry.hasThumb = blog.hasThumb
@@ -246,8 +310,11 @@ onMounted(async () => {
       signingIn.value = false
     }
   }
-  await Promise.all([loadPage(1), loadHotSearches()])
+  window.addEventListener('popstate', restoreLocation)
+  await Promise.all([restoreLocation(), loadHotSearches()])
 })
+
+onBeforeUnmount(() => window.removeEventListener('popstate', restoreLocation))
 </script>
 
 <template>
@@ -347,8 +414,8 @@ onMounted(async () => {
                 <article class="list-entry">
                   <time v-if="blog.createTime" :datetime="blog.createTime">{{ formatDate(blog.createTime) }}</time>
                   <div class="entry-copy">
-                    <h2><button class="title-link" type="button" :disabled="busy"
-                      @click="openBlog(blog.id)">{{ blog.title }}</button></h2>
+                  <h2><a class="title-link" :href="blogUrl(blog.id)"
+                    @click="followBlog($event, blog.id)">{{ blog.title }}</a></h2>
                     <p class="excerpt">{{ blog.content }}</p>
                   </div>
                   <div class="actions likes" :class="{ liked: user && blog.hasThumb }">
@@ -366,10 +433,10 @@ onMounted(async () => {
 
           <nav v-if="page && page.pages > 1 && !pageError" class="pagination" aria-label="博客列表分页">
             <button type="button" :disabled="busy || page.current <= 1"
-              @click="loadPage(page.current - 1)">上一页</button>
+              @click="changePage(page.current - 1)">上一页</button>
             <span>第 {{ page.current }} / {{ page.pages }} 页</span>
             <button type="button" :disabled="busy || page.current >= page.pages"
-              @click="loadPage(page.current + 1)">下一页</button>
+              @click="changePage(page.current + 1)">下一页</button>
           </nav>
         </div>
         <aside class="hot-panel" aria-labelledby="hot-search-heading">

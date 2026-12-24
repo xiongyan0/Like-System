@@ -9,6 +9,7 @@ import com.xiongyan.like.model.entity.Blog;
 import com.xiongyan.like.model.vo.BlogVO;
 import com.xiongyan.like.model.vo.BlogPageVO;
 import com.xiongyan.like.mapper.BlogMapper;
+import com.xiongyan.like.service.BlogLikeCountService;
 import com.xiongyan.like.service.BlogService;
 import com.xiongyan.like.service.ThumbService;
 import org.springframework.stereotype.Service;
@@ -20,9 +21,11 @@ import java.util.Map;
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
 
     private final ThumbService thumbService;
+    private final BlogLikeCountService likeCounts;
 
-    public BlogServiceImpl(ThumbService thumbService) {
+    public BlogServiceImpl(ThumbService thumbService, BlogLikeCountService likeCounts) {
         this.thumbService = thumbService;
+        this.likeCounts = likeCounts;
     }
 
     /**
@@ -54,9 +57,13 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         if (blog == null || !userId.equals(blog.getUserId())) {
             return null;
         }
-        blog.setTitle(request.getTitle());
-        blog.setContent(request.getContent());
-        return updateById(blog) ? toBlogVO(blog, userId, false) : null;
+        // 编辑正文时避免把先前读到的点赞总数写回数据库。
+        var update = lambdaUpdate().eq(Blog::getId, blogId).eq(Blog::getUserId, userId)
+                .set(Blog::getTitle, request.getTitle());
+        if (request.getContent() != null) {
+            update.set(Blog::getContent, request.getContent());
+        }
+        return update.update() ? getBlogVOById(blogId, userId) : null;
     }
 
     /**
@@ -87,9 +94,10 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         // 收集当前页 ID，批量查询点赞状态，避免逐篇查询造成 N+1 次访问。
         List<Long> blogIds = page.getRecords().stream().map(Blog::getId).toList();
         Map<Long, Boolean> thumbStatus = thumbService.batchHasThumb(blogIds, userId);
+        Map<Long, Long> counts = likeCounts.counts(blogIds);
         return new BlogPageVO(
                 page.getRecords().stream()
-                        .map(blog -> toBlogVO(blog, userId, thumbStatus.getOrDefault(blog.getId(), false)))
+                        .map(blog -> toBlogVO(blog, userId, thumbStatus.getOrDefault(blog.getId(), false), counts))
                         .toList(),
                 page.getCurrent(),
                 page.getSize(),
@@ -104,16 +112,21 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     @Override
     public BlogVO getBlogVOById(Long blogId, Long userId) {
         Blog blog = getById(blogId);
-        return blog == null ? null : toBlogVO(blog, userId, thumbService.hasThumb(blog.getId(), userId));
+        return blog == null ? null : toBlogVO(blog, userId, thumbService.hasThumb(blog.getId(), userId),
+                likeCounts.counts(List.of(blogId)));
     }
 
     /** 使用已批量查出的点赞状态组装展示对象，不再重复查询缓存。 */
     private BlogVO toBlogVO(Blog blog, Long userId, boolean hasThumb) {
+        return toBlogVO(blog, userId, hasThumb, Map.of());
+    }
+
+    private BlogVO toBlogVO(Blog blog, Long userId, boolean hasThumb, Map<Long, Long> counts) {
         BlogVO blogVO = new BlogVO();
         blogVO.setId(blog.getId());
         blogVO.setTitle(blog.getTitle());
         blogVO.setContent(blog.getContent());
-        blogVO.setLikeCount(blog.getLikeCount());
+        blogVO.setLikeCount(counts.getOrDefault(blog.getId(), blog.getLikeCount()));
         blogVO.setHasThumb(hasThumb);
         blogVO.setEditable(userId != null && userId.equals(blog.getUserId()));
         blogVO.setCreateTime(blog.getCreateTime());

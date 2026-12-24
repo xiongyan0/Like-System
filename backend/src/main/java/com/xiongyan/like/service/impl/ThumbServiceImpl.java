@@ -99,11 +99,11 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
             // 2. 获取当前时刻 和 当前时间片结束时刻
             Instant now = Instant.now();
             long end = Math.floorDiv(now.getEpochSecond(), intervalSeconds) * intervalSeconds + intervalSeconds;
-            // 3. 使用redisTemplate 调用 Lua 脚本完成 是否已点赞的检查，并更新 2 个 hash
-            // Arrays.asList 里面为 key1、key2，之后依次为 argv1、argv2、argv3
+            // Lua 同时更新用户状态、时间片操作和待落库计数。
             Long code = redisTemplate.execute(script,
                     Arrays.asList(ThumbRedisKeys.userThumbKey(userId),
-                            ThumbRedisKeys.tempThumbKey(now, intervalSeconds)),
+                            ThumbRedisKeys.tempThumbKey(now, intervalSeconds),
+                            ThumbRedisKeys.pendingCountKey(blogId)),
                     blogId.toString(), ThumbRedisKeys.tempThumbField(userId, blogId), Long.toString(end));
             // 4. 若时间片未关闭，则返回；已关闭则重试
             if (ThumbLuaResult.fromCode(code) != ThumbLuaResult.TIME_SLICE_CLOSED) {

@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
  */
 public final class ThumbRedisKeys {
 
+    public static final String PENDING_COUNT_PREFIX = "thumb:pending-count:";
     private static final DateTimeFormatter SLICE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
 
@@ -19,6 +20,11 @@ public final class ThumbRedisKeys {
     /** 用户点赞状态 Hash：field 为 blogId。 */
     public static String userThumbKey(long userId) {
         return "thumb:user:" + userId;
+    }
+
+    /** 单篇博客尚待落库的点赞增减量，field 为时间片 key。 */
+    public static String pendingCountKey(long blogId) {
+        return PENDING_COUNT_PREFIX + blogId;
     }
 
     /** 待同步操作 Hash：每个时间片一个 key，包含日期，避免跨日重名。 */

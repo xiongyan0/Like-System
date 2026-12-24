@@ -2,6 +2,7 @@ package com.xiongyan.like.service.impl;
 
 import com.xiongyan.like.cache.ThumbStatusCache;
 import com.xiongyan.like.cache.ThumbStatusKey;
+import com.xiongyan.like.common.thumb.ThumbRedisKeys;
 import com.xiongyan.like.job.ThumbCompensationJob;
 import com.xiongyan.like.job.ThumbSyncJob;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,12 +84,30 @@ class ThumbCacheHttpIntegrationTest {
             assertNull(cache.getIfPresent(key));
             assertTrue(readStatus(path, headers));
             assertTrue(readStatus(path, headers));
+            assertEquals(0L, jdbc.queryForObject("SELECT like_count FROM blog WHERE id = ?", Long.class, blogId));
+            assertEquals(1L, readCount(path, new HttpHeaders()));
+            assertEquals(1L, findListCount(blogId));
+
+            // 模拟 MySQL 已提交而 Redis 尚未清理，计数不能把同一批再加一次。
+            String pending = redis.opsForHash().keys(ThumbRedisKeys.pendingCountKey(blogId))
+                    .iterator().next().toString();
+            try {
+                jdbc.update("INSERT INTO thumb_sync_batch(batch_key) VALUES (?)", pending);
+                jdbc.update("UPDATE blog SET like_count = 1 WHERE id = ?", blogId);
+                assertEquals(1L, readCount(path, headers));
+                assertEquals(1L, findListCount(blogId));
+            } finally {
+                jdbc.update("UPDATE blog SET like_count = 0 WHERE id = ?", blogId);
+                jdbc.update("DELETE FROM thumb_sync_batch WHERE batch_key = ?", pending);
+            }
 
             assertSuccess(http.exchange(path + "/thumb", HttpMethod.DELETE,
                     new HttpEntity<>(headers), Map.class).getBody());
             assertNull(cache.getIfPresent(key));
             assertFalse(readStatus(path, headers));
             assertFalse(readStatus(path, headers));
+            assertEquals(0L, readCount(path, headers));
+            assertEquals(0L, findListCount(blogId));
         } finally {
             // 从未运行落库任务；只删除本测试组合的字段，不清空 Redis 数据库或其他时间片。
             if (blogId != null) {
@@ -98,6 +118,7 @@ class ThumbCacheHttpIntegrationTest {
                     }
                 }
                 redis.opsForHash().delete("thumb:user:" + userId, blogId.toString());
+                redis.delete(ThumbRedisKeys.pendingCountKey(blogId));
                 cache.invalidate(new ThumbStatusKey(userId, blogId));
                 jdbc.update("DELETE FROM thumb WHERE user_id = ? AND blog_id = ?", userId, blogId);
                 jdbc.update("DELETE FROM blog WHERE id = ?", blogId);
@@ -110,6 +131,22 @@ class ThumbCacheHttpIntegrationTest {
         var response = http.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), Map.class);
         assertSuccess(response.getBody());
         return (Boolean) data(response.getBody()).get("hasThumb");
+    }
+
+    private long readCount(String path, HttpHeaders headers) {
+        var response = http.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+        assertSuccess(response.getBody());
+        return ((Number) data(response.getBody()).get("likeCount")).longValue();
+    }
+
+    private long findListCount(long blogId) {
+        Map<?, ?> body = http.getForObject("/blog/page?current=1&title=缓存 HTTP 集成验证", Map.class);
+        assertSuccess(body);
+        return ((List<?>) data(body).get("records")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .filter(item -> ((Number) item.get("id")).longValue() == blogId)
+                .mapToLong(item -> ((Number) item.get("likeCount")).longValue())
+                .findFirst().orElseThrow();
     }
 
     private void assertSuccess(Map<?, ?> body) {

@@ -156,6 +156,7 @@ h1 {
   background: transparent;
   text-align: left;
   color: var(--ink);
+  text-decoration: none;
   font: 750 clamp(1.15rem, 2.6vw, 1.55rem)/1.35 var(--heading);
   overflow-wrap: anywhere;
 }

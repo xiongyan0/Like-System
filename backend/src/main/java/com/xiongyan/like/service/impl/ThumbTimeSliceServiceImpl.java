@@ -1,6 +1,8 @@
 package com.xiongyan.like.service.impl;
 
 import com.xiongyan.like.common.thumb.ThumbTimeSliceUtils;
+import com.xiongyan.like.common.thumb.ThumbRedisKeys;
+import com.xiongyan.like.common.thumb.ThumbLuaScripts;
 import com.xiongyan.like.mapper.BlogMapper;
 import com.xiongyan.like.service.ThumbTimeSliceService;
 
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -108,8 +111,13 @@ public class ThumbTimeSliceServiceImpl implements ThumbTimeSliceService {
             return true;
         });
 
-        // 数据库事务已提交（或批次早已提交）后才清理 Redis；清理失败可重试。
-        redisTemplate.delete(tempThumbKey);
+        // 在同一段 Lua 中清理时间片和索引，避免与启动时的索引重建交错。
+        var cleanupKeys = new ArrayList<String>(countChanges.size() + 1);
+        cleanupKeys.add(tempThumbKey);
+        for (Long blogId : countChanges.keySet()) {
+            cleanupKeys.add(ThumbRedisKeys.pendingCountKey(blogId));
+        }
+        redisTemplate.execute(ThumbLuaScripts.CLEAR_SYNCED_SLICE, cleanupKeys);
         return Boolean.TRUE.equals(applied);
     }
 

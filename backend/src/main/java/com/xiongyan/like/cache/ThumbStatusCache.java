@@ -17,7 +17,7 @@ import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 
 /**
- * 本地点赞状态缓存的基础组件，只管理 L1，不读取 Redis、不判断热点。
+ * 本地点赞状态缓存的组件，管理 L1 和本地访问频次，不读取 Redis。
  * null 表示未命中，true 表示已点赞，false 表示已缓存的未点赞状态。
  * 合并同键加载，并让失效操作阻止旧加载回填；跨实例通知由后续模块负责。
  */
@@ -26,8 +26,9 @@ public final class ThumbStatusCache {
     private final boolean enabled;
     // 本地缓存
     private final Cache<ThumbStatusKey, Boolean> localCache;
+    private final HeavyKeeper hotKeys;
 
-    // 锁，保护获取状态临界区
+    // 保护热点统计、加载任务登记和缓存失效。
     private final Object lifecycleLock = new Object();
 
     // 保存正在加载的任务，完成或失效后移除。
@@ -38,16 +39,13 @@ public final class ThumbStatusCache {
      * 单调时钟用于计算“经过多久”，不受手动修改系统日期的影响。
      */
     public ThumbStatusCache(ThumbCacheProperties properties) {
-        // this(...) 调用下面的双参数构造方法，使用 Caffeine 提供的系统计时时钟。
         this(properties, Ticker.systemTicker());
     }
 
-    /**
-     * 包内允许测试传入可控时钟，准确验证过期边界，无需真实等待。
-     */
+    /** 包内测试使用可控时钟验证 TTL。 */
     ThumbStatusCache(ThumbCacheProperties properties, Ticker ticker) {
-
         Objects.requireNonNull(properties, "缓存配置不能为空");
+        this.hotKeys = new HeavyKeeper(properties.hotKeys());
         // 1. 保存缓存开关
         this.enabled = properties.enabled();
         // 2. 创建“构建器”，设置缓存规则
@@ -94,6 +92,7 @@ public final class ThumbStatusCache {
         CompletableFuture<Boolean> task;
         boolean owner;
         synchronized (lifecycleLock) {
+            hotKeys.record(key);
             // 查询本地缓存，命中则直接返回
             Boolean cached = localCache.getIfPresent(key);
             if (cached != null) {
@@ -123,7 +122,7 @@ public final class ThumbStatusCache {
             synchronized (lifecycleLock) {
                 // 任务对象身份 作为 加载标记；检查和回填与 invalidate 使用同一把锁。
                 if (loading.get(key) == task) {
-                    localCache.put(key, value);
+                    if (hotKeys.contains(key)) localCache.put(key, value);
                     loading.remove(key);
                 }
             }
@@ -152,6 +151,7 @@ public final class ThumbStatusCache {
         synchronized (lifecycleLock) {
             for (ThumbStatusKey key : keys) {
                 if (result.containsKey(key) || waiting.containsKey(key)) continue;
+                hotKeys.record(key);
                 Boolean value = localCache.getIfPresent(key);
                 if (value != null) { result.put(key, value); continue; }
                 CompletableFuture<Boolean> task = loading.get(key);
@@ -170,7 +170,7 @@ public final class ThumbStatusCache {
                 synchronized (lifecycleLock) {
                     owned.forEach((key, task) -> {
                         if (loading.get(key) == task) {
-                            localCache.put(key, values.get(key));
+                            if (hotKeys.contains(key)) localCache.put(key, values.get(key));
                             loading.remove(key);
                         }
                     });

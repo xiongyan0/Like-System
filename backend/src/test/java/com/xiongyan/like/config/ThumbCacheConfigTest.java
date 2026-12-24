@@ -26,6 +26,7 @@ class ThumbCacheConfigTest {
             assertThat(properties.maximumSize()).isEqualTo(10000);
             assertThat(properties.expireAfterWrite()).isEqualTo(Duration.ofSeconds(30));
             assertThat(properties.recordStats()).isTrue();
+            assertThat(properties.hotKeys()).isEqualTo(new ThumbCacheProperties.HotKeys(1000, 4, 2048, 1.08));
         });
     }
 
@@ -33,13 +34,15 @@ class ThumbCacheConfigTest {
     @Test
     void bindsCustomSettingsAndDisablesCaching() {
         runner.withPropertyValues("thumb.cache.enabled=false", "thumb.cache.maximum-size=20",
-                "thumb.cache.expire-after-write=5s", "thumb.cache.record-stats=false")
+                "thumb.cache.expire-after-write=5s", "thumb.cache.record-stats=false",
+                "thumb.cache.hot-keys.top-k=5")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     ThumbCacheProperties properties = context.getBean(ThumbCacheProperties.class);
                     assertThat(properties.maximumSize()).isEqualTo(20);
                     assertThat(properties.expireAfterWrite()).isEqualTo(Duration.ofSeconds(5));
                     assertThat(properties.recordStats()).isFalse();
+                    assertThat(properties.hotKeys().topK()).isEqualTo(5);
                     ThumbStatusCache cache = context.getBean(ThumbStatusCache.class);
                     ThumbStatusKey key = new ThumbStatusKey(1, 1);
                     cache.put(key, true);
@@ -50,7 +53,8 @@ class ThumbCacheConfigTest {
     /** 无效容量或 TTL 必须在启动阶段失败，不能静默采用错误配置。 */
     @ParameterizedTest
     @ValueSource(strings = {"thumb.cache.maximum-size=0", "thumb.cache.maximum-size=-1",
-            "thumb.cache.expire-after-write=0s", "thumb.cache.expire-after-write=-1s"})
+            "thumb.cache.expire-after-write=0s", "thumb.cache.expire-after-write=-1s",
+            "thumb.cache.hot-keys.top-k=0", "thumb.cache.hot-keys.decay-base=1"})
     void rejectsInvalidSettings(String setting) {
         runner.withPropertyValues(setting).run(context -> assertThat(context).hasFailed());
     }

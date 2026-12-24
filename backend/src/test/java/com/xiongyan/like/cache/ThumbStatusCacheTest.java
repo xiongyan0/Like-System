@@ -4,6 +4,8 @@ import com.xiongyan.like.config.ThumbCacheProperties;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
@@ -42,6 +44,49 @@ class ThumbStatusCacheTest {
         });
         assertTrue(result.get(key));
         assertNull(cache.getIfPresent(key));
+    }
+
+    @Test
+    void sharesTopKAcrossSingleAndBatchReadsAndCountsEachBatchKeyOnce() {
+        ThumbStatusCache cache = cacheWithOneHotKey();
+        ThumbStatusKey first = new ThumbStatusKey(1, 1);
+        ThumbStatusKey second = new ThumbStatusKey(1, 2);
+        assertFalse(cache.getOrLoad(first, () -> false));
+        assertEquals(Boolean.FALSE, cache.getIfPresent(first));
+        var statuses = cache.getOrLoadBatch(List.of(first, second, second), keys -> {
+            assertEquals(List.of(second), keys);
+            return Map.of(second, true);
+        });
+        assertEquals(Map.of(first, false, second, true), statuses);
+        assertNull(cache.getIfPresent(second));
+
+        cache.getOrLoad(second, () -> true); // 2 次访问，和 first 并列。
+        assertNull(cache.getIfPresent(second));
+        cache.getOrLoad(second, () -> true); // 第 3 次访问，进入 Top K。
+        assertEquals(Boolean.TRUE, cache.getIfPresent(second));
+
+        cache.invalidate(first);
+        assertFalse(cache.getOrLoad(first, () -> false));
+        assertNull(cache.getIfPresent(first)); // 已离开 Top K，查到的值不再回填。
+    }
+
+    @Test
+    void checksTopKAgainWhenRedisLoadCompletes() {
+        ThumbStatusCache cache = cacheWithOneHotKey();
+        ThumbStatusKey first = new ThumbStatusKey(1, 1);
+        ThumbStatusKey second = new ThumbStatusKey(1, 2);
+        assertFalse(cache.getOrLoad(first, () -> {
+            cache.getOrLoad(second, () -> true);
+            cache.getOrLoad(second, () -> true);
+            return false;
+        }));
+        assertNull(cache.getIfPresent(first));
+        assertEquals(Boolean.TRUE, cache.getIfPresent(second));
+    }
+
+    private ThumbStatusCache cacheWithOneHotKey() {
+        var hotKeys = new ThumbCacheProperties.HotKeys(1, 4, 2048, 1.08);
+        return new ThumbStatusCache(new ThumbCacheProperties(true, 100, Duration.ofSeconds(30), true, hotKeys));
     }
 
     /** 写入后 30 秒过期；第 29 秒的读取不能为旧值续期。 */
